@@ -9,3 +9,14 @@ Para cada decisión: qué opciones había, cuál elegí, por qué, y qué cambia
 - **Reconstruir por piezas en lugar de copiar el chatbot anterior.** _Por qué:_ Porque el chatbot anterior no se hizo con la calidad que me hubiera gustado. Además, no se llevó un proceso adecuado para la creación y hubo muchas features que se fueron añadiendo de a poco, lo cual pudo haber hecho que el código no fuera el más limpio ni optimizado posible.
 - **Todo en el navegador, sin servidor.** _Por qué:_ Antes se pensaba conectar Mneme a este proyecto, pero la arquitectura de Mneme cambió, la de Ágora también y, por consiguiente, la de Symbolon, que es el sucesor. Prefiero solo en el navegador para que, cuando la publique, cualquier persona la pueda probar y usar sin conectar nada más.
 - **`src/core` no puede importar React ni usar el navegador.** _Por qué:_ Al principio no sabía para qué servía esta regla. Ahí van las decisiones de la app que no dependen de la pantalla: qué se le manda al modelo, qué cabe y qué se recorta. Al tenerlas aparte se prueban sin abrir la app, se puede rediseñar la interfaz sin tocarlas y, si algo falla, es más fácil saber si el problema está en la regla o en la pantalla. Es justo lo que le faltó al chatbot anterior, donde todo fue creciendo junto.
+
+## Etapa 1. Chat mínimo
+
+- **Una pregunta puede tener varias respuestas, aunque hoy solo tenga una.** _Por qué:_ pendiente.
+- **Cancelar no es lo mismo que fallar.** _Por qué:_ pendiente.
+
+## Etapa 2. Conversaciones
+
+- **La clave se guarda sin cifrar, y se dice.** _Por qué:_ pendiente.
+- **Las copias llevan conversaciones, pero no claves ni proveedores.** _Por qué:_ pendiente.
+- **Al importar, gana la conversación más reciente.** _Por qué:_ pendiente.
