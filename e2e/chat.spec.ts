@@ -10,7 +10,7 @@ async function connect(page: Page, { key = 'sk-demo', model = 'demo' } = {}) {
 
 async function ask(page: Page, question: string) {
   await page.getByLabel('Mensaje').fill(question);
-  await page.getByRole('button', { name: 'Enviar' }).click();
+  await page.getByLabel('Mensaje').press('Enter');
 }
 
 test('conecta, carga modelos y chatea sin errores ni conexiones ajenas', async ({ page }) => {

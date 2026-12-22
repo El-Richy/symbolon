@@ -15,8 +15,10 @@ export function Composer({ busy, onSend }: Props) {
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
-    const { key, shiftKey, nativeEvent } = event;
-    const action = composerKeyAction({ key, shiftKey, isComposing: nativeEvent.isComposing }, busy);
+    const { key, shiftKey, nativeEvent, keyCode } = event;
+    // Safari ya no avisa de que está componiendo al confirmar con Enter: solo lo delata el código 229.
+    const isComposing = nativeEvent.isComposing || keyCode === 229;
+    const action = composerKeyAction({ key, shiftKey, isComposing }, busy);
     if (action === 'type') return;
     event.preventDefault();
     if (action === 'send') send();

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { Composer } from './Composer';
@@ -27,4 +27,27 @@ test('deja escribir, pero no enviar, mientras llega una respuesta', async () => 
   await userEvent.type(box(), 'lo siguiente');
   expect(box()).toHaveValue('lo siguiente');
   expect(button()).toBeDisabled();
+});
+
+test('Enter envía y Shift+Enter baja de línea', async () => {
+  const onSend = vi.fn(() => true);
+  render(<Composer busy={false} onSend={onSend} />);
+  await userEvent.type(box(), 'uno{Shift>}{Enter}{/Shift}dos{Enter}');
+  expect(onSend).toHaveBeenCalledExactlyOnceWith('uno\ndos');
+  expect(box()).toHaveValue('');
+});
+
+test('Enter no hace nada mientras llega una respuesta', async () => {
+  const onSend = vi.fn(() => true);
+  render(<Composer busy onSend={onSend} />);
+  await userEvent.type(box(), 'espera{Enter}');
+  expect(onSend).not.toHaveBeenCalled();
+  expect(box()).toHaveValue('espera');
+});
+
+test('confirmar una letra compuesta en Safari no envía', () => {
+  const onSend = vi.fn(() => true);
+  render(<Composer busy={false} onSend={onSend} />);
+  fireEvent.keyDown(box(), { key: 'Enter', keyCode: 229 });
+  expect(onSend).not.toHaveBeenCalled();
 });
