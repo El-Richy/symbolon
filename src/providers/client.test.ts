@@ -1,0 +1,190 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { listModels, streamChat, type StreamEvent } from './client';
+
+const REMOTE = { baseUrl: 'https://proveedor.test/v1', apiKey: 'sk-demo' };
+const LOCAL = { baseUrl: 'http://127.0.0.1:8080/v1', apiKey: '' };
+const encoder = new TextEncoder();
+const fetchMock = vi.fn<typeof fetch>();
+
+beforeEach(() => vi.stubGlobal('fetch', fetchMock));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  fetchMock.mockReset();
+});
+
+const chunk = (choice: object) => `data: ${JSON.stringify({ choices: [choice] })}\n\n`;
+const token = (content: string) => chunk({ delta: { content } });
+
+/** Responde como fetch: si se aborta la petición, el cuerpo falla. */
+function respondWith(write: (controller: ReadableStreamDefaultController<Uint8Array>) => void) {
+  fetchMock.mockImplementation(async (_url, init) => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        init?.signal?.addEventListener('abort', () => {
+          try {
+            controller.error(new DOMException('Aborted', 'AbortError'));
+          } catch {
+            /* ya estaba cerrado */
+          }
+        });
+        write(controller);
+      },
+    });
+    return new Response(body);
+  });
+}
+
+function respondWithText(...parts: string[]) {
+  respondWith((controller) => {
+    for (const part of parts) controller.enqueue(encoder.encode(part));
+    controller.close();
+  });
+}
+
+/** Una petición que nunca contesta, salvo que la aborten. */
+function neverRespond() {
+  fetchMock.mockImplementation(
+    (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+      }),
+  );
+}
+
+async function collect(connection = REMOTE, signal = new AbortController().signal) {
+  const events: StreamEvent[] = [];
+  for await (const event of streamChat(connection, 'demo', [{ role: 'user', content: 'hola' }], signal)) {
+    events.push(event);
+  }
+  return events;
+}
+
+/** La promesa queda vigilada desde ya, para que un fallo durante la espera no salte suelto. */
+function outcome(promise: Promise<unknown>) {
+  return promise.then(
+    () => 'terminó',
+    (error: Error) => error.message,
+  );
+}
+
+test('entrega el texto según llega y avisa del final', async () => {
+  respondWithText(token('Ho'), token('la'), chunk({ delta: {}, finish_reason: 'stop' }), 'data: [DONE]\n\n');
+  expect(await collect()).toEqual([
+    { type: 'text', text: 'Ho' },
+    { type: 'text', text: 'la' },
+    { type: 'end', cutShort: false },
+  ]);
+});
+
+test('no rompe una letra con acento partida entre dos trozos', async () => {
+  const bytes = encoder.encode(token('canción') + 'data: [DONE]\n\n');
+  const middle = bytes.indexOf(0xc3) + 1;
+  respondWith((controller) => {
+    controller.enqueue(bytes.slice(0, middle));
+    controller.enqueue(bytes.slice(middle));
+    controller.close();
+  });
+  expect((await collect())[0]).toEqual({ type: 'text', text: 'canción' });
+});
+
+test('avisa si la respuesta se cortó por longitud', async () => {
+  respondWithText(token('Había una vez'), chunk({ delta: {}, finish_reason: 'length' }));
+  expect((await collect()).at(-1)).toEqual({ type: 'end', cutShort: true });
+});
+
+test('una conexión que se cierra a medias es un error, no una respuesta completa', async () => {
+  respondWithText(token('Había una'));
+  await expect(collect()).rejects.toThrow('se cortó');
+});
+
+test('explica una clave rechazada', async () => {
+  fetchMock.mockResolvedValue(new Response('{"error":{"message":"Invalid API key"}}', { status: 401 }));
+  await expect(collect()).rejects.toThrow('rechazó la clave');
+});
+
+test('explica un error que llega dentro del stream', async () => {
+  respondWithText(token('Ho'), 'data: {"error":{"code":429,"message":"Rate limit"}}\n\n');
+  await expect(collect()).rejects.toThrow('limitó las peticiones');
+});
+
+test('explica un fallo de conexión', async () => {
+  fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+  await expect(collect()).rejects.toThrow('No se pudo conectar');
+});
+
+test('corta a los 60 s si el proveedor no contesta', async () => {
+  vi.useFakeTimers();
+  neverRespond();
+  const result = outcome(collect());
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(await result).toContain('60 s');
+});
+
+test('corta tras 90 s de silencio a mitad de la respuesta', async () => {
+  vi.useFakeTimers();
+  respondWith((controller) => controller.enqueue(encoder.encode(token('Ho'))));
+  const result = outcome(collect());
+  await vi.advanceTimersByTimeAsync(90_000);
+  expect(await result).toContain('90 s');
+});
+
+test('el razonamiento y los avisos de espera cuentan como actividad', async () => {
+  vi.useFakeTimers();
+  respondWith((controller) => {
+    const send = (seconds: number, text: string) =>
+      setTimeout(() => controller.enqueue(encoder.encode(text)), seconds * 1000);
+    send(80, ': PROCESSING\n\n');
+    send(160, chunk({ delta: { reasoning: 'mmm' } }));
+    send(240, token('Listo') + 'data: [DONE]\n\n');
+    setTimeout(() => controller.close(), 241_000);
+  });
+  const result = collect();
+  await vi.advanceTimersByTimeAsync(241_000);
+  expect(await result).toEqual([
+    { type: 'text', text: 'Listo' },
+    { type: 'end', cutShort: false },
+  ]);
+});
+
+test('un modelo local tiene 5 minutos para empezar', async () => {
+  vi.useFakeTimers();
+  neverRespond();
+  let settled = false;
+  const result = outcome(collect(LOCAL)).finally(() => (settled = true));
+  await vi.advanceTimersByTimeAsync(299_000);
+  expect(settled).toBe(false);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(await result).toContain('300 s');
+});
+
+test('cancelar no se confunde con un fallo del proveedor', async () => {
+  neverRespond();
+  const user = new AbortController();
+  const result = collect(REMOTE, user.signal);
+  user.abort();
+  await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+});
+
+test('dejar de leer corta la petición', async () => {
+  respondWith((controller) => controller.enqueue(encoder.encode(token('Ho'))));
+  for await (const event of streamChat(REMOTE, 'demo', [], new AbortController().signal)) {
+    if (event.type === 'text') break;
+  }
+  expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+});
+
+test('usa el parámetro de longitud de cada proveedor', async () => {
+  const sentBody = () => JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body));
+  respondWithText('data: [DONE]\n\n');
+  await collect();
+  expect(sentBody()).toHaveProperty('max_tokens');
+  await collect({ baseUrl: 'https://api.openai.com/v1', apiKey: 'x' });
+  expect(sentBody()).toHaveProperty('max_completion_tokens');
+  expect(sentBody()).not.toHaveProperty('max_tokens');
+});
+
+test('lista los modelos en orden e ignora lo que no entiende', async () => {
+  fetchMock.mockResolvedValue(Response.json({ data: [{ id: 'zeta' }, {}, { id: 'alfa' }] }));
+  expect(await listModels(REMOTE, new AbortController().signal)).toEqual(['alfa', 'zeta']);
+});
