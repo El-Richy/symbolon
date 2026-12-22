@@ -1,0 +1,124 @@
+import { useState, type ChangeEvent } from 'react';
+import { Link } from 'react-router';
+import { useChatStore } from '../chat/store';
+import { writeBackup } from '../core/backup';
+import { exportConversations } from '../storage/conversations';
+import { describeStorageError } from '../storage/db';
+import { Dialog } from './Dialog';
+
+type Result = { ok: boolean; text: string };
+
+export function DataScreen() {
+  const importBackup = useChatStore((state) => state.importBackup);
+  const clearAll = useChatStore((state) => state.clearAll);
+  const [result, setResult] = useState<Result | null>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  const handleExport = async () => {
+    try {
+      const now = new Date();
+      download(
+        writeBackup(await exportConversations(), now),
+        `symbolon-${now.toISOString().slice(0, 10)}.json`,
+      );
+      setResult({ ok: true, text: 'Copia descargada.' });
+    } catch (error) {
+      setResult({ ok: false, text: `No se pudo exportar. ${describeStorageError(error)}` });
+    }
+  };
+
+  const handleImport = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const count = await importBackup(await file.text());
+      setResult({
+        ok: true,
+        text:
+          count > 0
+            ? `Conversaciones importadas: ${count}.`
+            : 'No había nada nuevo: ya tienes esas conversaciones, iguales o más recientes.',
+      });
+    } catch (error) {
+      setResult({ ok: false, text: error instanceof Error ? error.message : String(error) });
+    } finally {
+      input.value = ''; // Para poder elegir otra vez el mismo archivo.
+    }
+  };
+
+  const handleClear = async () => {
+    try {
+      await clearAll();
+      setResult({ ok: true, text: 'Se borró todo de este navegador.' });
+    } catch {
+      setResult({ ok: false, text: 'No se pudo borrar. Bórralo desde los ajustes del navegador.' });
+    }
+  };
+
+  return (
+    <main className="mx-auto max-w-xl space-y-8 p-4">
+      <header className="space-y-2">
+        <h1 className="text-xl font-semibold">Tus datos</h1>
+        <p className="text-muted">
+          Todo se guarda solo en este navegador. Si borras sus datos, se pierde: exporta una copia de vez en
+          cuando.
+        </p>
+        <Link to="/">Volver al chat</Link>
+      </header>
+      {result && (
+        <p role={result.ok ? 'status' : 'alert'} className={result.ok ? '' : 'text-danger'}>
+          {result.text}
+        </p>
+      )}
+      <section className="space-y-2">
+        <h2 className="font-semibold">Exportar</h2>
+        <p>Un archivo con todas tus conversaciones, sin claves.</p>
+        <button type="button" className="button" onClick={() => void handleExport()}>
+          Exportar conversaciones
+        </button>
+      </section>
+      <section className="space-y-2">
+        <h2 className="font-semibold">Importar</h2>
+        <p>
+          Añade las de una copia a las que ya tienes. Si una está en los dos sitios, queda la más reciente.
+        </p>
+        <input
+          type="file"
+          className="field w-full"
+          aria-label="Copia para importar"
+          accept="application/json,.json"
+          onChange={(event) => void handleImport(event)}
+        />
+      </section>
+      <section className="space-y-2">
+        <h2 className="font-semibold">Borrar todo</h2>
+        <p>Borra de este navegador las conversaciones, los borradores y las claves.</p>
+        <button type="button" className="button" onClick={() => setConfirming(true)}>
+          Borrar todo…
+        </button>
+      </section>
+      {confirming && (
+        <Dialog
+          title="¿Borrar todo?"
+          confirmLabel="Borrar todo"
+          destructive
+          onConfirm={() => void handleClear()}
+          onClose={() => setConfirming(false)}
+        >
+          <p>Se borrarán tus conversaciones y tus claves. No se puede deshacer.</p>
+        </Dialog>
+      )}
+    </main>
+  );
+}
+
+function download(text: string, name: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  // La descarga empieza después del clic: soltar la URL en el acto puede cortarla.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}

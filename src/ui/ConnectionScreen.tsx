@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useChatStore } from '../chat/store';
 import { parseProviderUrl } from '../core/url';
 import { PROVIDERS } from '../providers/catalog';
 import { listModels } from '../providers/client';
 
 export function ConnectionScreen() {
-  const active = useChatStore((state) => state.active);
+  const connections = useChatStore((state) => state.connections);
   const connect = useChatStore((state) => state.connect);
+  const forgetConnection = useChatStore((state) => state.forgetConnection);
+  const active = connections[0];
   const navigate = useNavigate();
+  const location = useLocation();
 
   const known = PROVIDERS.find((option) => option.baseUrl === active?.baseUrl);
   const [providerId, setProviderId] = useState(active ? (known?.id ?? 'custom') : 'openrouter');
@@ -18,6 +21,7 @@ export function ConnectionScreen() {
   const [model, setModel] = useState(active?.model ?? '');
   const [models, setModels] = useState<string[]>([]);
   const [error, setError] = useState('');
+  const saved = connections.find((connection) => connection.baseUrl === baseUrl);
 
   // La carga en curso. Cambiar de proveedor o salir de la pantalla la corta.
   const [loading, setLoading] = useState(false);
@@ -27,12 +31,20 @@ export function ConnectionScreen() {
   const changeProvider = (id: string) => {
     request.current?.abort();
     setProviderId(id);
-    setBaseUrl(PROVIDERS.find((option) => option.id === id)?.baseUrl ?? '');
+    const url = PROVIDERS.find((option) => option.id === id)?.baseUrl ?? '';
+    const previous = connections.find((connection) => connection.baseUrl === url);
+    setBaseUrl(url);
     // La clave es de un proveedor: no debe acabar en otro por cambiar la lista.
-    setApiKey('');
-    setModel('');
+    setApiKey(previous?.apiKey ?? '');
+    setModel(previous?.model ?? '');
     setModels([]);
     setError('');
+  };
+
+  const changeUrl = (url: string) => {
+    // Lo mismo si se edita la URL: la clave guardada no viaja a otra dirección.
+    if (saved && apiKey === saved.apiKey) setApiKey('');
+    setBaseUrl(url);
   };
 
   const loadModels = async () => {
@@ -64,7 +76,8 @@ export function ConnectionScreen() {
       setError(cause instanceof Error ? cause.message : String(cause));
       return;
     }
-    void navigate('/');
+    // Vuelve a la conversación desde la que se llegó, para poder reintentar ahí.
+    void navigate((location.state as { from?: string } | null)?.from ?? '/');
   };
 
   return (
@@ -72,8 +85,8 @@ export function ConnectionScreen() {
       <header className="space-y-2">
         <h1 className="text-xl font-semibold">Conecta un modelo</h1>
         <p className="text-muted">
-          Symbolon habla directamente con el proveedor que elijas. Tu clave solo se le envía a él, y se borra
-          al recargar la página.
+          Symbolon habla directamente con el proveedor que elijas. Tu clave solo se le envía a él. Se guarda
+          en este navegador, sin cifrar: no la dejes en un equipo compartido.
         </p>
       </header>
       <form className="space-y-4" onSubmit={handleSubmit}>
@@ -100,7 +113,7 @@ export function ConnectionScreen() {
               required
               placeholder="http://127.0.0.1:8080/v1"
               value={baseUrl}
-              onChange={(event) => setBaseUrl(event.target.value)}
+              onChange={(event) => changeUrl(event.target.value)}
             />
           </label>
         )}
@@ -150,13 +163,25 @@ export function ConnectionScreen() {
             {error}
           </p>
         )}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button type="button" className="button" disabled={loading} onClick={() => void loadModels()}>
             Cargar modelos
           </button>
           <button type="submit" className="button-primary">
             Empezar
           </button>
+          {saved && (
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                forgetConnection(saved.baseUrl);
+                setApiKey('');
+              }}
+            >
+              Olvidar esta clave
+            </button>
+          )}
         </div>
       </form>
     </main>

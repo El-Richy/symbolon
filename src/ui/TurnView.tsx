@@ -1,6 +1,6 @@
 import { memo } from 'react';
-import { Link } from 'react-router';
 import type { Answer, Turn } from '../core/turn';
+import { ConnectionLink } from './ConnectionLink';
 import { Markdown } from './Markdown';
 
 interface Props {
@@ -39,7 +39,7 @@ function AnswerView({ answer, onRetry, onCancel }: { answer: Answer } & Pick<Pro
       {answer.status === 'cancelled' && <p className="text-sm text-muted">Respuesta cancelada.</p>}
       {answer.status === 'failed' && (
         <p role="alert" className="text-danger">
-          {answer.error} <Link to="/conexion">Cambiar la conexión</Link>
+          {answer.error} <ConnectionLink>Cambiar la conexión</ConnectionLink>
         </p>
       )}
       {streaming && (

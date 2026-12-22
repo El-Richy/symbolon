@@ -1,48 +1,80 @@
-import { useEffect, useRef } from 'react';
-import { Link, Navigate } from 'react-router';
+import { useCallback, useEffect, useRef } from 'react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { useChatStore } from '../chat/store';
-import { isBusy } from '../core/turn';
+import { isBusy, type Turn } from '../core/turn';
 import { Composer } from './Composer';
+import { ConnectionLink } from './ConnectionLink';
+import { NotFound } from './NotFound';
 import { TurnView } from './TurnView';
 
-export function ChatScreen() {
-  const { active, turns, notice, send, retry, cancel } = useChatStore();
-  const end = useRef<HTMLDivElement>(null);
-  const count = turns.length;
+const NO_TURNS: Turn[] = [];
 
-  // Al enviar, lleva la vista a la pregunta nueva.
+export function ChatScreen() {
+  const id = useParams().id ?? null;
+  const navigate = useNavigate();
+  const model = useChatStore((state) => state.connections[0]?.model);
+  const title = useChatStore(
+    (state) => state.conversations.find((conversation) => conversation.id === id)?.title,
+  );
+  const saved = useChatStore((state) => (id === null ? NO_TURNS : state.turns[id]));
+  const { open, send, retry, cancel } = useChatStore.getState();
+
+  const loaded = saved !== undefined;
+  const exists = id === null || title !== undefined;
+  useEffect(() => {
+    if (id !== null && exists && !loaded) void open(id);
+  }, [id, exists, loaded, open]);
+
+  // Al abrir una conversación y al enviar, lleva la vista al final.
+  const end = useRef<HTMLDivElement>(null);
+  const turns = saved ?? NO_TURNS;
+  const count = turns.length;
   useEffect(() => {
     if (count > 0) end.current?.scrollIntoView({ block: 'end' });
-  }, [count]);
+  }, [id, count]);
 
-  if (!active) return <Navigate to="/conexion" replace />;
+  const retryLast = useCallback(() => {
+    if (id !== null) retry(id);
+  }, [id, retry]);
+
+  if (!exists) return <NotFound />;
+  if (model === undefined) return <Navigate to="/conexion" replace />;
+
+  const handleSend = (question: string) => {
+    const conversationId = send(id, question);
+    if (conversationId !== null && id === null) void navigate(`/c/${conversationId}`);
+    return conversationId !== null;
+  };
 
   return (
-    <main className="mx-auto flex h-dvh max-w-3xl flex-col gap-4 p-4">
-      <header className="flex items-center justify-between gap-4">
-        <h1 className="text-xl font-semibold">Symbolon</h1>
-        <Link to="/conexion" className="truncate">
-          {active.model}
-        </Link>
+    <main className="mx-auto flex h-full max-w-3xl flex-col gap-4 p-4">
+      <header className="flex items-baseline justify-between gap-4">
+        <h1 className="truncate text-xl font-semibold">{title ?? 'Symbolon'}</h1>
+        <div className="flex min-w-0 shrink-0 gap-4">
+          <Link to="/conversaciones" className="md:hidden">
+            Conversaciones
+          </Link>
+          <ConnectionLink className="max-w-40 truncate">{model}</ConnectionLink>
+        </div>
       </header>
-      <div className="flex-1 space-y-8 overflow-y-auto">
-        {count === 0 && <p className="text-muted">Escribe tu primera pregunta.</p>}
+      <div className="min-h-0 flex-1 space-y-8 overflow-y-auto">
+        {id === null && <p className="text-muted">Escribe tu primera pregunta.</p>}
         {turns.map((turn, index) => (
           <TurnView
             key={turn.id}
             turn={turn}
-            onRetry={index === count - 1 ? retry : null}
+            onRetry={index === count - 1 ? retryLast : null}
             onCancel={cancel}
           />
         ))}
         <div ref={end} />
       </div>
-      {notice && (
-        <p role="alert" className="text-danger">
-          {notice}
-        </p>
-      )}
-      <Composer busy={isBusy(turns)} onSend={send} />
+      <Composer
+        key={id ?? 'new'}
+        draftKey={id ?? 'new'}
+        busy={!loaded || isBusy(turns)}
+        onSend={handleSend}
+      />
     </main>
   );
 }

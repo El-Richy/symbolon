@@ -1,14 +1,16 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { Composer } from './Composer';
 
 const box = () => screen.getByRole('textbox', { name: 'Mensaje' });
 const button = () => screen.getByRole('button', { name: 'Enviar' });
 
+afterEach(() => localStorage.clear());
+
 test('vacía el cuadro cuando el mensaje sale', async () => {
   const onSend = vi.fn(() => true);
-  render(<Composer busy={false} onSend={onSend} />);
+  render(<Composer draftKey="c1" busy={false} onSend={onSend} />);
   await userEvent.type(box(), 'hola');
   await userEvent.click(button());
   expect(onSend).toHaveBeenCalledExactlyOnceWith('hola');
@@ -16,14 +18,14 @@ test('vacía el cuadro cuando el mensaje sale', async () => {
 });
 
 test('conserva el texto si el mensaje no salió', async () => {
-  render(<Composer busy={false} onSend={() => false} />);
+  render(<Composer draftKey="c1" busy={false} onSend={() => false} />);
   await userEvent.type(box(), 'hola');
   await userEvent.click(button());
   expect(box()).toHaveValue('hola');
 });
 
 test('deja escribir, pero no enviar, mientras llega una respuesta', async () => {
-  render(<Composer busy onSend={() => true} />);
+  render(<Composer draftKey="c1" busy onSend={() => true} />);
   await userEvent.type(box(), 'lo siguiente');
   expect(box()).toHaveValue('lo siguiente');
   expect(button()).toBeDisabled();
@@ -31,7 +33,7 @@ test('deja escribir, pero no enviar, mientras llega una respuesta', async () => 
 
 test('Enter envía y Shift+Enter baja de línea', async () => {
   const onSend = vi.fn(() => true);
-  render(<Composer busy={false} onSend={onSend} />);
+  render(<Composer draftKey="c1" busy={false} onSend={onSend} />);
   await userEvent.type(box(), 'uno{Shift>}{Enter}{/Shift}dos{Enter}');
   expect(onSend).toHaveBeenCalledExactlyOnceWith('uno\ndos');
   expect(box()).toHaveValue('');
@@ -39,7 +41,7 @@ test('Enter envía y Shift+Enter baja de línea', async () => {
 
 test('Enter no hace nada mientras llega una respuesta', async () => {
   const onSend = vi.fn(() => true);
-  render(<Composer busy onSend={onSend} />);
+  render(<Composer draftKey="c1" busy onSend={onSend} />);
   await userEvent.type(box(), 'espera{Enter}');
   expect(onSend).not.toHaveBeenCalled();
   expect(box()).toHaveValue('espera');
@@ -47,7 +49,18 @@ test('Enter no hace nada mientras llega una respuesta', async () => {
 
 test('confirmar una letra compuesta en Safari no envía', () => {
   const onSend = vi.fn(() => true);
-  render(<Composer busy={false} onSend={onSend} />);
+  render(<Composer draftKey="c1" busy={false} onSend={onSend} />);
   fireEvent.keyDown(box(), { key: 'Enter', keyCode: 229 });
   expect(onSend).not.toHaveBeenCalled();
+});
+
+test('cada conversación conserva su borrador', async () => {
+  const { unmount } = render(<Composer draftKey="c1" busy={false} onSend={() => true} />);
+  await userEvent.type(box(), 'a medias');
+  unmount();
+  const other = render(<Composer draftKey="c2" busy={false} onSend={() => true} />);
+  expect(box()).toHaveValue('');
+  other.unmount();
+  render(<Composer draftKey="c1" busy={false} onSend={() => true} />);
+  expect(box()).toHaveValue('a medias');
 });

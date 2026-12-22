@@ -1,8 +1,11 @@
 import { HashRouter, Route, Routes } from 'react-router';
 import { ChatScreen } from './ChatScreen';
 import { ConnectionScreen } from './ConnectionScreen';
+import { ConversationsScreen } from './ConversationsScreen';
+import { DataScreen } from './DataScreen';
 import { ErrorBoundary } from './ErrorBoundary';
 import { NotFound } from './NotFound';
+import { Shell } from './Shell';
 
 /** Las rutas van tras el `#` porque un sitio estático no puede resolver rutas propias. */
 export function App() {
@@ -10,9 +13,14 @@ export function App() {
     <ErrorBoundary>
       <HashRouter>
         <Routes>
-          <Route index element={<ChatScreen />} />
-          <Route path="conexion" element={<ConnectionScreen />} />
-          <Route path="*" element={<NotFound />} />
+          <Route element={<Shell />}>
+            <Route index element={<ChatScreen />} />
+            <Route path="c/:id" element={<ChatScreen />} />
+            <Route path="conversaciones" element={<ConversationsScreen />} />
+            <Route path="conexion" element={<ConnectionScreen />} />
+            <Route path="datos" element={<DataScreen />} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
         </Routes>
       </HashRouter>
     </ErrorBoundary>

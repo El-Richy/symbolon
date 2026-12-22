@@ -13,9 +13,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
     return (
       <main className="mx-auto max-w-xl space-y-4 p-4" role="alert">
         <h1 className="text-xl font-semibold">Algo falló en la app</h1>
-        <p>
-          Recarga la página para seguir. Se perderán la clave y esta conversación, porque aún no se guardan.
-        </p>
+        <p>Recarga la página para seguir. Tus conversaciones guardadas siguen aquí.</p>
         <button type="button" className="button-primary" onClick={() => location.reload()}>
           Recargar
         </button>

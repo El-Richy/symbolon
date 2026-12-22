@@ -35,6 +35,17 @@
   .button-primary {
     @apply border-accent bg-accent text-on-accent;
   }
+  .button-quiet {
+    @apply rounded px-2 py-1 text-sm text-muted hover:text-ink;
+  }
+
+  /* Evita que, con un diálogo abierto, se desplace la página de detrás. */
+  dialog:modal {
+    @apply overscroll-contain;
+  }
+  dialog::backdrop {
+    @apply overflow-hidden overscroll-contain bg-black/50;
+  }
 
   .markdown {
     @apply space-y-3 wrap-anywhere;
