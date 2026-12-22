@@ -48,3 +48,13 @@ export function buildMessages(previous: Turn[], question: string): ChatMessage[]
   });
   return [...history, { role: 'user', content: question }];
 }
+
+/** Al abrir lo guardado, una respuesta que seguía llegando se quedó a medias: nadie la va a terminar. */
+export function settleTurn(turn: Turn): Turn {
+  return {
+    ...turn,
+    answers: turn.answers.map((answer) =>
+      answer.status === 'streaming' ? { ...answer, status: 'cancelled' } : answer,
+    ),
+  };
+}
