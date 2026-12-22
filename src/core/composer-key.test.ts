@@ -27,6 +27,6 @@ test('un segundo Enter no hace nada mientras llega una respuesta', () => {
 });
 
 test('Enter para confirmar una letra que se está componiendo no envía', () => {
-  expect(composerKeyAction(press({ isComposing: true }), false)).toBe('type');
-  expect(composerKeyAction(press({ isComposing: true }), true)).toBe('type');
+  expect(composerKeyAction(press({ isComposing: true }), false)).toBe('ignore');
+  expect(composerKeyAction(press({ isComposing: true }), true)).toBe('ignore');
 });

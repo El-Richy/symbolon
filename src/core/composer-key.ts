@@ -14,6 +14,6 @@ export interface PressedKey {
 export type KeyAction = 'send' | 'ignore' | 'type';
 
 export function composerKeyAction(pressed: PressedKey, busy: boolean): KeyAction {
-  if (pressed.key !== 'Enter' || pressed.shiftKey || pressed.isComposing) return 'type';
-  return busy ? 'ignore' : 'send';
+  if (pressed.key !== 'Enter' || pressed.shiftKey) return 'type';
+  return busy || pressed.isComposing ? 'ignore' : 'send';
 }
