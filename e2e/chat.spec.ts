@@ -1,17 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-
-async function connect(page: Page, { key = 'sk-demo', model = 'demo' } = {}) {
-  await page.getByLabel('Proveedor').selectOption({ label: 'Otro, o un modelo en este equipo' });
-  await page.getByLabel('URL de la API').fill('http://127.0.0.1:8165/v1');
-  await page.getByLabel('Clave de API').fill(key);
-  await page.getByLabel('Modelo', { exact: true }).fill(model);
-  await page.getByRole('button', { name: 'Empezar' }).click();
-}
-
-async function ask(page: Page, question: string) {
-  await page.getByLabel('Mensaje').fill(question);
-  await page.getByLabel('Mensaje').press('Enter');
-}
+import { expect, test } from '@playwright/test';
+import { ask, connect } from './helpers.ts';
 
 test('conecta, carga modelos y chatea sin errores ni conexiones ajenas', async ({ page }) => {
   const problems: string[] = [];
@@ -41,7 +29,6 @@ test('conecta, carga modelos y chatea sin errores ni conexiones ajenas', async (
 });
 
 test('cancela una respuesta y puede seguir', async ({ page }) => {
-  await page.goto('/');
   await connect(page, { model: 'demo-lento' });
   await ask(page, 'Hola');
   await expect(page.getByText('Hola. Soy')).toBeVisible();
@@ -51,7 +38,6 @@ test('cancela una respuesta y puede seguir', async ({ page }) => {
 });
 
 test('se recupera de una clave mala sin perder la pregunta', async ({ page }) => {
-  await page.goto('/');
   await connect(page, { key: 'mala' });
   await ask(page, 'Hola');
   await expect(page.getByRole('alert')).toContainText('rechazó la clave');
@@ -64,14 +50,12 @@ test('se recupera de una clave mala sin perder la pregunta', async ({ page }) =>
 });
 
 test('avisa si la respuesta quedó a medias por longitud', async ({ page }) => {
-  await page.goto('/');
   await connect(page, { model: 'demo-corto' });
   await ask(page, 'Hola');
   await expect(page.getByText(/límite de longitud/)).toBeVisible();
 });
 
 test('sin conexión no se pierde el texto', async ({ page, context }) => {
-  await page.goto('/');
   await connect(page);
   await context.setOffline(true);
   await ask(page, 'No me pierdas');
