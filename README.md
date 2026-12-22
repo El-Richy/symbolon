@@ -2,7 +2,7 @@
 
 Chat de IA que corre entero en tu navegador, con tu propia clave.
 
-> En construcción. Todavía no hay una versión publicada.
+> En construcción. Ya se puede chatear con un modelo, pero las conversaciones aún no se guardan.
 
 La idea: que puedas ver **qué vio el modelo** en cada respuesta y **comparar** lo que contestan varios modelos a la misma pregunta.
 
@@ -30,10 +30,12 @@ Puertos, todos solo en `127.0.0.1`: 8110 (desarrollo), 8164 (sitio compilado, en
 ## Estructura
 
 ```
-src/core/   Lógica pura: no importa React ni usa el navegador
-src/ui/     Componentes y pantallas
-e2e/        Recorrido en el navegador y proveedor falso
-docs/       Decisiones del proyecto
+src/core/        Lógica pura: no importa React ni usa el navegador
+src/providers/   Proveedores y cliente: streaming, cancelar y tiempos límite
+src/chat/        Estado de la conversación
+src/ui/          Componentes y pantallas
+e2e/             Recorrido en el navegador y proveedor falso
+docs/            Decisiones del proyecto
 ```
 
 ## Licencia
