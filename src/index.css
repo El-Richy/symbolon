@@ -1,1 +1,60 @@
 @import 'tailwindcss';
+
+:root {
+  color-scheme: light dark;
+}
+
+@theme {
+  --color-page: light-dark(#fbfcfb, #0c1210);
+  --color-ink: light-dark(#14201b, #e6eeea);
+  --color-muted: light-dark(#55645d, #9aaaa2);
+  --color-line: light-dark(#d3dcd7, #2b3833);
+  --color-surface: light-dark(#ffffff, #131b18);
+  --color-accent: light-dark(#04724d, #4fd1a1);
+  --color-on-accent: light-dark(#ffffff, #06231a);
+  --color-danger: light-dark(#b3261e, #ff9d94);
+}
+
+@layer base {
+  body {
+    @apply bg-page text-ink;
+  }
+  a {
+    @apply text-accent underline underline-offset-2;
+  }
+}
+
+@layer components {
+  .field {
+    @apply rounded-lg border border-line bg-surface px-3 py-2;
+  }
+  .button,
+  .button-primary {
+    @apply rounded-lg border border-line px-4 py-2 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .button-primary {
+    @apply border-accent bg-accent text-on-accent;
+  }
+
+  .markdown {
+    @apply space-y-3 wrap-anywhere;
+  }
+  .markdown :is(h1, h2, h3, h4) {
+    @apply font-semibold;
+  }
+  .markdown ul {
+    @apply list-disc pl-6;
+  }
+  .markdown ol {
+    @apply list-decimal pl-6;
+  }
+  .markdown blockquote {
+    @apply border-l-2 border-line pl-3 text-muted;
+  }
+  .markdown pre {
+    @apply overflow-x-auto rounded-lg border border-line bg-surface p-3 text-sm;
+  }
+  .markdown :is(th, td) {
+    @apply border border-line px-3 py-1 text-left align-top;
+  }
+}

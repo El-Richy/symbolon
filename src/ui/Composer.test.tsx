@@ -1,0 +1,30 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test, vi } from 'vitest';
+import { Composer } from './Composer';
+
+const box = () => screen.getByRole('textbox', { name: 'Mensaje' });
+const button = () => screen.getByRole('button', { name: 'Enviar' });
+
+test('vacía el cuadro cuando el mensaje sale', async () => {
+  const onSend = vi.fn(() => true);
+  render(<Composer busy={false} onSend={onSend} />);
+  await userEvent.type(box(), 'hola');
+  await userEvent.click(button());
+  expect(onSend).toHaveBeenCalledExactlyOnceWith('hola');
+  expect(box()).toHaveValue('');
+});
+
+test('conserva el texto si el mensaje no salió', async () => {
+  render(<Composer busy={false} onSend={() => false} />);
+  await userEvent.type(box(), 'hola');
+  await userEvent.click(button());
+  expect(box()).toHaveValue('hola');
+});
+
+test('deja escribir, pero no enviar, mientras llega una respuesta', async () => {
+  render(<Composer busy onSend={() => true} />);
+  await userEvent.type(box(), 'lo siguiente');
+  expect(box()).toHaveValue('lo siguiente');
+  expect(button()).toBeDisabled();
+});
