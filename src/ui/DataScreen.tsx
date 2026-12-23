@@ -73,7 +73,10 @@ export function DataScreen() {
       )}
       <section className="space-y-2">
         <h2 className="font-semibold">Exportar</h2>
-        <p>Un archivo con todas tus conversaciones, sin claves.</p>
+        <p>
+          Un archivo con todas tus conversaciones, sin claves. Incluye lo que vio el modelo en cada respuesta,
+          también tus instrucciones.
+        </p>
         <button type="button" className="button" onClick={() => void handleExport()}>
           Exportar conversaciones
         </button>
@@ -93,7 +96,7 @@ export function DataScreen() {
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Borrar todo</h2>
-        <p>Borra de este navegador las conversaciones, los borradores y las claves.</p>
+        <p>Borra de este navegador las conversaciones, los borradores, las instrucciones y las claves.</p>
         <button type="button" className="button" onClick={() => setConfirming(true)}>
           Borrar todo…
         </button>
@@ -106,7 +109,7 @@ export function DataScreen() {
           onConfirm={() => void handleClear()}
           onClose={() => setConfirming(false)}
         >
-          <p>Se borrarán tus conversaciones y tus claves. No se puede deshacer.</p>
+          <p>Se borrarán tus conversaciones, tus instrucciones y tus claves. No se puede deshacer.</p>
         </Dialog>
       )}
     </main>

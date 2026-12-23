@@ -76,7 +76,10 @@ export function ConversationList() {
         ))}
         {query && groups.length === 0 && <p className="text-muted">Ningún título coincide.</p>}
       </div>
-      <NavLink to="/datos">Tus datos</NavLink>
+      <div className="flex gap-4">
+        <NavLink to="/instrucciones">Instrucciones</NavLink>
+        <NavLink to="/datos">Tus datos</NavLink>
+      </div>
 
       {action?.type === 'rename' && (
         <Dialog

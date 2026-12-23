@@ -59,14 +59,16 @@ export function ChatScreen() {
       </header>
       <div className="min-h-0 flex-1 space-y-8 overflow-y-auto">
         {id === null && <p className="text-muted">Escribe tu primera pregunta.</p>}
-        {turns.map((turn, index) => (
-          <TurnView
-            key={turn.id}
-            turn={turn}
-            onRetry={index === count - 1 ? retryLast : null}
-            onCancel={cancel}
-          />
-        ))}
+        {id !== null &&
+          turns.map((turn, index) => (
+            <TurnView
+              key={turn.id}
+              conversationId={id}
+              turn={turn}
+              onRetry={index === count - 1 ? retryLast : null}
+              onCancel={cancel}
+            />
+          ))}
         <div ref={end} />
       </div>
       <Composer

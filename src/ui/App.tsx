@@ -4,6 +4,7 @@ import { ConnectionScreen } from './ConnectionScreen';
 import { ConversationsScreen } from './ConversationsScreen';
 import { DataScreen } from './DataScreen';
 import { ErrorBoundary } from './ErrorBoundary';
+import { InstructionsScreen } from './InstructionsScreen';
 import { NotFound } from './NotFound';
 import { Shell } from './Shell';
 
@@ -18,6 +19,7 @@ export function App() {
             <Route path="c/:id" element={<ChatScreen />} />
             <Route path="conversaciones" element={<ConversationsScreen />} />
             <Route path="conexion" element={<ConnectionScreen />} />
+            <Route path="instrucciones" element={<InstructionsScreen />} />
             <Route path="datos" element={<DataScreen />} />
             <Route path="*" element={<NotFound />} />
           </Route>
