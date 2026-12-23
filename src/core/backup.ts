@@ -1,5 +1,6 @@
+import type { ContextReport } from './context';
 import { MAX_TITLE, type Conversation } from './conversation';
-import { settleTurn, type Answer, type Turn } from './turn';
+import { settleTurn, type Answer, type Turn, type Usage } from './turn';
 
 const FORMAT = 'symbolon-backup';
 const VERSION = 1;
@@ -8,7 +9,10 @@ export interface FullConversation extends Conversation {
   turns: Turn[];
 }
 
-/** La copia lleva solo conversaciones: ni claves ni proveedores, así que se puede guardar en cualquier sitio. */
+/**
+ * La copia lleva solo conversaciones: ni claves ni proveedores. Cada respuesta incluye lo
+ * que vio el modelo, así que las instrucciones que se usaron van dentro.
+ */
 export function writeBackup(conversations: FullConversation[], now: Date): string {
   return JSON.stringify({ format: FORMAT, version: VERSION, exportedAt: now.toISOString(), conversations });
 }
@@ -62,7 +66,33 @@ function readAnswer(value: unknown): Answer {
     status,
     cutShort: source.cutShort === true,
     error: source.error === null ? null : string(source.error),
+    context: source.context == null ? null : readContext(source.context),
+    usage: source.usage == null ? null : readUsage(source.usage),
   };
+}
+
+function readContext(value: unknown): ContextReport {
+  const source = record(value);
+  const instructions = record(source.instructions);
+  return {
+    contextSize: count(source.contextSize),
+    answerTokens: count(source.answerTokens),
+    instructions: { text: string(instructions.text), tokens: count(instructions.tokens) },
+    history: list(source.history).map((value) => {
+      const item = record(value);
+      return { turnId: id(item.turnId), answerId: id(item.answerId), tokens: count(item.tokens) };
+    }),
+    omitted: list(source.omitted).map((value) => {
+      const item = record(value);
+      return { turnId: id(item.turnId), reason: item.reason === 'no-answer' ? 'no-answer' : 'no-space' };
+    }),
+    questionTokens: count(source.questionTokens),
+  };
+}
+
+function readUsage(value: unknown): Usage {
+  const source = record(value);
+  return { input: count(source.input), output: count(source.output) };
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -84,6 +114,11 @@ function string(value: unknown): string {
 function id(value: unknown): string {
   if (typeof value !== 'string' || !/^[\w-]{1,64}$/.test(value)) throw new Error('id no válido');
   return value;
+}
+
+function count(value: unknown): number {
+  if (!Number.isSafeInteger(value) || (value as number) < 0) throw new Error('se esperaba una cantidad');
+  return value as number;
 }
 
 function time(value: unknown): number {

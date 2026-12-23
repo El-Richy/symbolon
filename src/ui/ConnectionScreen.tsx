@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useChatStore } from '../chat/store';
+import { DEFAULT_CONTEXT_SIZE, MIN_CONTEXT_SIZE } from '../core/context';
 import { parseProviderUrl } from '../core/url';
 import { PROVIDERS } from '../providers/catalog';
-import { listModels } from '../providers/client';
+import { listModels, type Model } from '../providers/client';
+import { formatCount } from '../core/format';
 
 export function ConnectionScreen() {
   const connections = useChatStore((state) => state.connections);
@@ -19,9 +21,20 @@ export function ConnectionScreen() {
   const [baseUrl, setBaseUrl] = useState(active?.baseUrl ?? provider?.baseUrl ?? '');
   const [apiKey, setApiKey] = useState(active?.apiKey ?? '');
   const [model, setModel] = useState(active?.model ?? '');
-  const [models, setModels] = useState<string[]>([]);
+  const [models, setModels] = useState<Model[]>([]);
+  /** Solo si la persona lo cambió; si no, se deduce del modelo. */
+  const [typedSize, setTypedSize] = useState<string | null>(null);
   const [error, setError] = useState('');
   const saved = connections.find((connection) => connection.baseUrl === baseUrl);
+
+  const reportedSize = models.find(({ id }) => id === model.trim())?.contextSize ?? null;
+  const savedSize = saved?.model === model.trim() ? saved.contextSize : null;
+  const contextSize = typedSize ?? String(savedSize ?? reportedSize ?? DEFAULT_CONTEXT_SIZE);
+
+  const changeModel = (name: string) => {
+    setModel(name);
+    setTypedSize(null); // El tamaño es del modelo anterior.
+  };
 
   // La carga en curso. Cambiar de proveedor o salir de la pantalla la corta.
   const [loading, setLoading] = useState(false);
@@ -36,7 +49,7 @@ export function ConnectionScreen() {
     setBaseUrl(url);
     // La clave es de un proveedor: no debe acabar en otro por cambiar la lista.
     setApiKey(previous?.apiKey ?? '');
-    setModel(previous?.model ?? '');
+    changeModel(previous?.model ?? '');
     setModels([]);
     setError('');
   };
@@ -71,7 +84,12 @@ export function ConnectionScreen() {
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     try {
-      connect({ baseUrl: parseProviderUrl(baseUrl), apiKey: apiKey.trim(), model: model.trim() });
+      connect({
+        baseUrl: parseProviderUrl(baseUrl),
+        apiKey: apiKey.trim(),
+        model: model.trim(),
+        contextSize: Number(contextSize),
+      });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
       return;
@@ -143,11 +161,11 @@ export function ConnectionScreen() {
             required
             autoComplete="off"
             value={model}
-            onChange={(event) => setModel(event.target.value)}
+            onChange={(event) => changeModel(event.target.value)}
           />
         </label>
         <datalist id="models">
-          {models.map((id) => (
+          {models.map(({ id }) => (
             <option key={id} value={id} />
           ))}
         </datalist>
@@ -157,6 +175,27 @@ export function ConnectionScreen() {
             : models.length > 0
               ? `${models.length} modelos. Escribe para buscar.`
               : 'Carga la lista, o escribe el nombre del modelo.'}
+        </p>
+        <label className="block space-y-1">
+          <span>Tamaño de contexto, en tokens</span>
+          <input
+            className="field w-full"
+            type="number"
+            required
+            min={MIN_CONTEXT_SIZE}
+            step={1}
+            aria-describedby="context-help"
+            value={contextSize}
+            onChange={(event) => setTypedSize(event.target.value)}
+          />
+        </label>
+        <p id="context-help" className="text-sm text-muted">
+          Cuánto puede leer el modelo de una vez.{' '}
+          {reportedSize !== null
+            ? `El proveedor informa de ${formatCount(reportedSize)}. Con menos, gastas menos.`
+            : models.length > 0
+              ? 'El proveedor no lo informa para este modelo: si lo conoces, ponlo aquí.'
+              : 'Al cargar los modelos se rellena solo, si el proveedor lo informa.'}
         </p>
         {error && (
           <p role="alert" className="text-danger">

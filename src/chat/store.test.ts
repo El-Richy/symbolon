@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { messagesOf } from '../core/context';
 import type { Answer } from '../core/turn';
 import { clearEverything } from '../storage/clear';
 import { exportConversations, loadTurns } from '../storage/conversations';
@@ -33,7 +34,7 @@ function openReply() {
   return (data: string) => controller.enqueue(new TextEncoder().encode(data));
 }
 
-const MODEL = { baseUrl: 'https://proveedor.test/v1', apiKey: 'sk-demo', model: 'demo' };
+const MODEL = { baseUrl: 'https://proveedor.test/v1', apiKey: 'sk-demo', model: 'demo', contextSize: 8_000 };
 
 /** Simula cerrar y volver a abrir la app: memoria nueva, los mismos datos guardados. */
 async function reopen() {
@@ -189,8 +190,67 @@ test('si el borrado falla, no aparenta haber borrado', async () => {
   expect(chat().connections).toHaveLength(1);
 });
 
-test('borrar todo elimina también la clave', async () => {
+test('borrar todo elimina también la clave y las instrucciones', async () => {
+  await chat().setInstructions('Sé breve.');
   await chat().clearAll();
   await reopen();
   expect(chat().connections).toEqual([]);
+  expect(chat().instructions).toBe('');
+});
+
+test('lo que se envió es justo lo que enseña el informe guardado', async () => {
+  await chat().setInstructions('Responde en verso.');
+  const long = 'abc'.repeat(3_000);
+  fetchMock.mockImplementation(async () => reply(long));
+  const id = ask('primera');
+  await settled(id);
+  for (const question of ['segunda', 'tercera']) {
+    ask(question, id);
+    await settled(id);
+  }
+  const sent = sentMessages();
+  await vi.waitFor(async () => expect((await loadTurns(id))[2]?.answers[0]?.status).toBe('done'));
+
+  const turns = await loadTurns(id);
+  const report = turns[2]!.answers[0]!.context!;
+  expect(report.omitted).toEqual([{ turnId: turns[0]!.id, reason: 'no-space' }]);
+  expect(messagesOf(report, turns, 'tercera')).toEqual(sent);
+  expect(sent).toEqual([
+    { role: 'system', content: 'Responde en verso.' },
+    { role: 'user', content: 'segunda' },
+    { role: 'assistant', content: long },
+    { role: 'user', content: 'tercera' },
+  ]);
+});
+
+test('una pregunta que no cabe no se envía y se explica', () => {
+  expect(chat().send(null, 'abc'.repeat(7_000))).toBeNull();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(chat().conversations).toEqual([]);
+  expect(chat().notice).toContain('7.004 tokens y en este modelo caben 6.000');
+});
+
+test('reintentar con un modelo donde ya no cabe conserva la respuesta anterior', async () => {
+  openReply()(event('A medias'));
+  const id = ask('abc'.repeat(3_000));
+  await vi.waitFor(() => expect(lastAnswer(id).text).toBe('A medias'));
+  chat().cancel(lastAnswer(id).id);
+  await settled(id);
+  chat().connect({ ...MODEL, contextSize: 2_000 });
+  chat().retry(id);
+  expect(lastAnswer(id)).toMatchObject({ status: 'cancelled', text: 'A medias' });
+  expect(chat().notice).toContain('No se envió');
+});
+
+test('las instrucciones se recuerdan al volver a abrir', async () => {
+  expect(await chat().setInstructions('  Sé breve.  ')).toBe(true);
+  await reopen();
+  expect(chat().instructions).toBe('Sé breve.');
+});
+
+test('si las instrucciones no se pueden guardar, no dice que sí', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(db, 'openSymbolonDb').mockRejectedValue(new Error('roto'));
+  expect(await chat().setInstructions('Sé breve.')).toBe(false);
+  expect(chat().notice).toContain('no deja guardar');
 });

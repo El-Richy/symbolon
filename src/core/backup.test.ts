@@ -11,7 +11,18 @@ const conversation: FullConversation = {
       id: 't1',
       question: '¿Capital de Ecuador?',
       chosenId: 'a1',
-      answers: [{ id: 'a1', model: 'demo', text: 'Quito', status: 'done', cutShort: false, error: null }],
+      answers: [
+        {
+          id: 'a1',
+          model: 'demo',
+          text: 'Quito',
+          status: 'done',
+          cutShort: false,
+          error: null,
+          context: null,
+          usage: null,
+        },
+      ],
     },
   ],
 };
@@ -43,5 +54,36 @@ test.each([
   ['un id que no sirve en la dirección', backup((copy) => (copy.id = '../../x'))],
   ['una respuesta elegida que no existe', backup((copy) => (copy.turns[0]!.chosenId = 'otra'))],
 ])('rechaza %s', (_name, text) => {
+  expect(() => readBackup(text)).toThrow('no es una copia válida');
+});
+
+const context = {
+  contextSize: 8_000,
+  answerTokens: 2_000,
+  instructions: { text: 'Sé breve.', tokens: 8 },
+  history: [{ turnId: 't0', answerId: 'a0', tokens: 20 }],
+  omitted: [{ turnId: 't-1', reason: 'no-space' as const }],
+  questionTokens: 12,
+};
+
+test('conserva lo que vio el modelo y los tokens que contó el proveedor', () => {
+  const text = backup((copy) =>
+    Object.assign(copy.turns[0]!.answers[0]!, { context, usage: { input: 9, output: 1 } }),
+  );
+  expect(readBackup(text)[0]?.turns[0]?.answers[0]).toMatchObject({
+    context,
+    usage: { input: 9, output: 1 },
+  });
+});
+
+test('lee una copia hecha antes de que se guardara el contexto', () => {
+  const text = backup((copy) =>
+    Object.assign(copy.turns[0]!.answers[0]!, { context: undefined, usage: undefined }),
+  );
+  expect(readBackup(text)).toEqual([conversation]);
+});
+
+test('rechaza un informe de contexto que no cuadra', () => {
+  const text = backup((copy) => (copy.turns[0]!.answers[0]!.context = { ...context, contextSize: -1 }));
   expect(() => readBackup(text)).toThrow('no es una copia válida');
 });

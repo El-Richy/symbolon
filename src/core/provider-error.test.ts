@@ -24,3 +24,8 @@ test('no enseña una página HTML de error', () => {
 test('un fallo de conexión menciona también la clave', () => {
   expect(describeFailure({ kind: 'network' })).toContain('clave');
 });
+
+test('si el proveedor dice que no cabe, explica qué cambiar', () => {
+  const message = "This model's maximum context length is 8192 tokens.";
+  expect(http(400, { error: { message } })).toContain('Pon un tamaño de contexto menor');
+});

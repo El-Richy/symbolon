@@ -36,6 +36,9 @@ function describeHttp(status: number, detail: string): string {
   if (status === 401 || status === 403) return `El proveedor rechazó la clave.${reason}`;
   if (status === 402) return `El proveedor pide pago o la cuenta se quedó sin saldo.${reason}`;
   if (status === 404) return `El modelo o la URL no existen en este proveedor.${reason}`;
+  if ([400, 413].includes(status) && /context.{0,3}(length|size|window)/i.test(detail)) {
+    return `La conversación no cabe en este modelo. Pon un tamaño de contexto menor en la conexión.${reason}`;
+  }
   if (status === 429) return `El proveedor limitó las peticiones. Espera un momento y reintenta.${reason}`;
   if (status >= 500)
     return `El proveedor tiene un problema (error ${status}). Reintenta en un momento.${reason}`;

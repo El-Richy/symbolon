@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import { readBackup } from '../core/backup';
+import { formatCount } from '../core/format';
+import { composeContext, type Composed } from '../core/context';
 import { byRecent, MAX_TITLE, titleFrom, type Conversation } from '../core/conversation';
-import { buildMessages, isBusy, type Answer, type ChatMessage, type Turn } from '../core/turn';
+import { isBusy, type Answer, type Turn } from '../core/turn';
 import { streamChat, type Connection } from '../providers/client';
 import { clearEverything } from '../storage/clear';
 import { deleteConnection, listConnections, saveConnection } from '../storage/connections';
@@ -16,10 +18,15 @@ import {
 } from '../storage/conversations';
 import { describeStorageError } from '../storage/db';
 import { writeDraft } from '../storage/drafts';
+import { loadInstructions, saveInstructions } from '../storage/settings';
 
 export interface ActiveModel extends Connection {
   model: string;
+  /** Tokens que admite el modelo. */
+  contextSize: number;
 }
+
+type FittingContext = Extract<Composed, { fits: true }>;
 
 interface ChatState {
   /** Ya se leyó lo guardado. Antes de eso no se sabe si hay conexión ni conversaciones. */
@@ -29,11 +36,15 @@ interface ChatState {
   conversations: Conversation[];
   /** Turnos de las conversaciones abiertas. Una respuesta sigue llegando aunque se mire otra. */
   turns: Record<string, Turn[]>;
+  /** Se envían a cualquier modelo, delante de cada pregunta. */
+  instructions: string;
   notice: string | null;
 
   start: () => Promise<void>;
   connect: (active: ActiveModel) => void;
   forgetConnection: (baseUrl: string) => void;
+  /** Valen desde ya. Devuelve si además quedaron guardadas. */
+  setInstructions: (text: string) => Promise<boolean>;
   open: (conversationId: string) => Promise<void>;
   /**
    * Con `null` empieza una conversación. Devuelve su id, o `null` si no aceptó la
@@ -93,7 +104,13 @@ export const useChatStore = create<ChatState>((set, get) => {
   }
 
   /** Pone el turno en su sitio, lo guarda y pide la respuesta. */
-  function ask(conversation: Conversation, previous: Turn[], turn: Turn, active: ActiveModel) {
+  function ask(
+    conversation: Conversation,
+    previous: Turn[],
+    turn: Turn,
+    active: ActiveModel,
+    context: FittingContext,
+  ) {
     const position = previous.length;
     set((state) => ({
       turns: { ...state.turns, [conversation.id]: [...previous, turn] },
@@ -102,7 +119,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       ),
     }));
     save(addTurn(conversation, position, turn));
-    void run(conversation.id, position, turn.chosenId, active, buildMessages(previous, turn.question));
+    void run(conversation.id, position, turn.chosenId, active, context);
   }
 
   async function run(
@@ -110,15 +127,17 @@ export const useChatStore = create<ChatState>((set, get) => {
     position: number,
     answerId: string,
     active: ActiveModel,
-    messages: ChatMessage[],
+    { messages, report }: FittingContext,
   ) {
     const controller = new AbortController();
     running.set(answerId, controller);
     let savedAt = Date.now();
+    const request = { model: active.model, messages, answerTokens: report.answerTokens };
     try {
-      for await (const event of streamChat(active, active.model, messages, controller.signal)) {
+      for await (const event of streamChat(active, request, controller.signal)) {
         if (event.type === 'end') {
-          updateAnswer(conversationId, answerId, () => ({ status: 'done', cutShort: event.cutShort }));
+          const { cutShort, usage } = event;
+          updateAnswer(conversationId, answerId, () => ({ status: 'done', cutShort, usage }));
           continue;
         }
         updateAnswer(conversationId, answerId, ({ text }) => ({ text: text + event.text }));
@@ -151,6 +170,20 @@ export const useChatStore = create<ChatState>((set, get) => {
     return active;
   }
 
+  /** Arma lo que verá el modelo. Si ni la pregunta cabe, lo explica y no se envía nada. */
+  function fitContext(previous: Turn[], question: string, contextSize: number): FittingContext | null {
+    const { instructions } = get();
+    const composed = composeContext({ instructions, previous, question, contextSize });
+    if (composed.fits) return composed;
+    const what = instructions.trim() ? 'Tu mensaje y las instrucciones ocupan' : 'Tu mensaje ocupa';
+    set({
+      notice:
+        `${what} unos ${formatCount(composed.needed)} tokens y en este modelo caben ` +
+        `${formatCount(composed.available)}. No se envió: acórtalo o elige un modelo con más contexto.`,
+    });
+    return null;
+  }
+
   function cancelAll(turns: Turn[] = []) {
     for (const turn of turns) for (const answer of turn.answers) running.get(answer.id)?.abort();
   }
@@ -160,12 +193,17 @@ export const useChatStore = create<ChatState>((set, get) => {
     connections: [],
     conversations: [],
     turns: {},
+    instructions: '',
     notice: null,
 
     start: async () => {
       try {
-        const [connections, conversations] = await Promise.all([listConnections(), listConversations()]);
-        set({ connections, conversations });
+        const [connections, conversations, instructions] = await Promise.all([
+          listConnections(),
+          listConversations(),
+          loadInstructions(),
+        ]);
+        set({ connections, conversations, instructions });
       } catch (error) {
         console.error(error);
         set({ notice: describeStorageError(error) });
@@ -173,8 +211,8 @@ export const useChatStore = create<ChatState>((set, get) => {
       set({ ready: true });
     },
 
-    connect: ({ baseUrl, apiKey, model }) => {
-      const active = { baseUrl, apiKey, model };
+    connect: ({ baseUrl, apiKey, model, contextSize }) => {
+      const active = { baseUrl, apiKey, model, contextSize };
       set((state) => ({
         connections: [active, ...state.connections.filter((saved) => saved.baseUrl !== baseUrl)],
         notice: null,
@@ -185,6 +223,19 @@ export const useChatStore = create<ChatState>((set, get) => {
     forgetConnection: (baseUrl) => {
       set((state) => ({ connections: state.connections.filter((saved) => saved.baseUrl !== baseUrl) }));
       save(deleteConnection(baseUrl));
+    },
+
+    setInstructions: async (text) => {
+      const instructions = text.trim();
+      set({ instructions });
+      try {
+        await saveInstructions(instructions);
+        return true;
+      } catch (error) {
+        console.error(error);
+        set({ notice: describeStorageError(error) });
+        return false;
+      }
     },
 
     open: async (conversationId) => {
@@ -212,15 +263,16 @@ export const useChatStore = create<ChatState>((set, get) => {
       // Una conversación borrada, o que aún se está abriendo.
       if (!previous || (conversationId !== null && !existing)) return null;
       const active = readyModel(previous);
-      if (!active) return null;
+      const context = active && fitContext(previous, question, active.contextSize);
+      if (!context) return null;
 
       const now = Date.now();
       const conversation = existing
         ? { ...existing, updatedAt: now }
         : { id: crypto.randomUUID(), title: titleFrom(question), createdAt: now, updatedAt: now };
-      const answer = newAnswer(active.model);
+      const answer = newAnswer(active.model, context);
       const turn: Turn = { id: crypto.randomUUID(), question, answers: [answer], chosenId: answer.id };
-      ask(conversation, previous, turn, active);
+      ask(conversation, previous, turn, active, context);
       return conversation.id;
     },
 
@@ -230,9 +282,12 @@ export const useChatStore = create<ChatState>((set, get) => {
       const last = turns.at(-1);
       const active = last && conversation && readyModel(turns);
       if (!last || !conversation || !active) return;
-      const answer = newAnswer(active.model);
+      const previous = turns.slice(0, -1);
+      const context = fitContext(previous, last.question, active.contextSize);
+      if (!context) return;
+      const answer = newAnswer(active.model, context);
       const turn = { ...last, answers: [answer], chosenId: answer.id };
-      ask({ ...conversation, updatedAt: Date.now() }, turns.slice(0, -1), turn, active);
+      ask({ ...conversation, updatedAt: Date.now() }, previous, turn, active, context);
     },
 
     cancel: (answerId) => running.get(answerId)?.abort(),
@@ -275,15 +330,24 @@ export const useChatStore = create<ChatState>((set, get) => {
     clearAll: async () => {
       cancelAll(Object.values(get().turns).flat());
       await clearEverything();
-      set({ connections: [], conversations: [], turns: {}, notice: null });
+      set({ connections: [], conversations: [], turns: {}, instructions: '', notice: null });
     },
 
     dismissNotice: () => set({ notice: null }),
   };
 });
 
-function newAnswer(model: string): Answer {
-  return { id: crypto.randomUUID(), model, text: '', status: 'streaming', cutShort: false, error: null };
+function newAnswer(model: string, { report }: FittingContext): Answer {
+  return {
+    id: crypto.randomUUID(),
+    model,
+    text: '',
+    status: 'streaming',
+    cutShort: false,
+    error: null,
+    context: report,
+    usage: null,
+  };
 }
 
 function without(turns: Record<string, Turn[]>, ids: string[]): Record<string, Turn[]> {

@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { listModels, streamChat, type StreamEvent } from './client';
+import { listModels, streamChat, type ChatRequest, type StreamEvent } from './client';
 
 const REMOTE = { baseUrl: 'https://proveedor.test/v1', apiKey: 'sk-demo' };
 const LOCAL = { baseUrl: 'http://127.0.0.1:8080/v1', apiKey: '' };
+const REQUEST: ChatRequest = {
+  model: 'demo',
+  messages: [{ role: 'user', content: 'hola' }],
+  answerTokens: 2_000,
+};
 const encoder = new TextEncoder();
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -54,7 +59,7 @@ function neverRespond() {
 
 async function collect(connection = REMOTE, signal = new AbortController().signal) {
   const events: StreamEvent[] = [];
-  for await (const event of streamChat(connection, 'demo', [{ role: 'user', content: 'hola' }], signal)) {
+  for await (const event of streamChat(connection, REQUEST, signal)) {
     events.push(event);
   }
   return events;
@@ -73,7 +78,7 @@ test('entrega el texto según llega y avisa del final', async () => {
   expect(await collect()).toEqual([
     { type: 'text', text: 'Ho' },
     { type: 'text', text: 'la' },
-    { type: 'end', cutShort: false },
+    { type: 'end', cutShort: false, usage: null },
   ]);
 });
 
@@ -90,7 +95,7 @@ test('no rompe una letra con acento partida entre dos trozos', async () => {
 
 test('avisa si la respuesta se cortó por longitud', async () => {
   respondWithText(token('Había una vez'), chunk({ delta: {}, finish_reason: 'length' }));
-  expect((await collect()).at(-1)).toEqual({ type: 'end', cutShort: true });
+  expect((await collect()).at(-1)).toEqual({ type: 'end', cutShort: true, usage: null });
 });
 
 test('una conexión que se cierra a medias es un error, no una respuesta completa', async () => {
@@ -143,7 +148,7 @@ test('el razonamiento y los avisos de espera cuentan como actividad', async () =
   await vi.advanceTimersByTimeAsync(241_000);
   expect(await result).toEqual([
     { type: 'text', text: 'Listo' },
-    { type: 'end', cutShort: false },
+    { type: 'end', cutShort: false, usage: null },
   ]);
 });
 
@@ -168,7 +173,7 @@ test('cancelar no se confunde con un fallo del proveedor', async () => {
 
 test('dejar de leer corta la petición', async () => {
   respondWith((controller) => controller.enqueue(encoder.encode(token('Ho'))));
-  for await (const event of streamChat(REMOTE, 'demo', [], new AbortController().signal)) {
+  for await (const event of streamChat(REMOTE, REQUEST, new AbortController().signal)) {
     if (event.type === 'text') break;
   }
   expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
@@ -178,13 +183,40 @@ test('usa el parámetro de longitud de cada proveedor', async () => {
   const sentBody = () => JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body));
   respondWithText('data: [DONE]\n\n');
   await collect();
-  expect(sentBody()).toHaveProperty('max_tokens');
+  expect(sentBody()).toHaveProperty('max_tokens', 2_000);
+  expect(sentBody()).not.toHaveProperty('stream_options');
   await collect({ baseUrl: 'https://api.openai.com/v1', apiKey: 'x' });
-  expect(sentBody()).toHaveProperty('max_completion_tokens');
+  expect(sentBody()).toMatchObject({ max_completion_tokens: 2_000, stream_options: { include_usage: true } });
   expect(sentBody()).not.toHaveProperty('max_tokens');
 });
 
 test('lista los modelos en orden e ignora lo que no entiende', async () => {
   fetchMock.mockResolvedValue(Response.json({ data: [{ id: 'zeta' }, {}, { id: 'alfa' }] }));
-  expect(await listModels(REMOTE, new AbortController().signal)).toEqual(['alfa', 'zeta']);
+  expect(await listModels(REMOTE, new AbortController().signal)).toEqual([
+    { id: 'alfa', contextSize: null },
+    { id: 'zeta', contextSize: null },
+  ]);
+});
+
+test('lee el tamaño de contexto con el nombre que use cada proveedor', async () => {
+  const models = [
+    { id: 'a', context_length: 128_000, top_provider: { context_length: 32_000 } },
+    { id: 'b', context_length: 64_000, top_provider: { context_length: null } },
+    { id: 'c', context_window: 16_000 },
+    { id: 'd', max_context_length: 8_000 },
+    { id: 'e', context_length: 'mucho', top_provider: null },
+  ];
+  fetchMock.mockResolvedValue(Response.json({ data: models }));
+  const found = await listModels(REMOTE, new AbortController().signal);
+  expect(found.map(({ contextSize }) => contextSize)).toEqual([32_000, 64_000, 16_000, 8_000, null]);
+});
+
+test('entrega los tokens que contó el proveedor, que llegan tras el final y sin texto', async () => {
+  respondWithText(
+    token('Hola'),
+    chunk({ delta: {}, finish_reason: 'stop' }),
+    'data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3}}\n\n',
+    'data: [DONE]\n\n',
+  );
+  expect((await collect()).at(-1)).toEqual({ type: 'end', cutShort: false, usage: { input: 12, output: 3 } });
 });

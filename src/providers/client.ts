@@ -1,6 +1,7 @@
+import type { ChatMessage } from '../core/context';
 import { ProviderError } from '../core/provider-error';
 import { parseSse } from '../core/sse';
-import type { ChatMessage } from '../core/turn';
+import type { Usage } from '../core/turn';
 import { isLocalUrl } from '../core/url';
 
 export interface Connection {
@@ -8,9 +9,21 @@ export interface Connection {
   apiKey: string;
 }
 
-export type StreamEvent = { type: 'text'; text: string } | { type: 'end'; cutShort: boolean };
+export interface Model {
+  id: string;
+  /** Tokens que admite, si el proveedor lo informa. */
+  contextSize: number | null;
+}
 
-const MAX_ANSWER_TOKENS = 4096;
+export interface ChatRequest {
+  model: string;
+  messages: ChatMessage[];
+  /** Tope de la respuesta, en tokens. */
+  answerTokens: number;
+}
+
+export type StreamEvent =
+  { type: 'text'; text: string } | { type: 'end'; cutShort: boolean; usage: Usage | null };
 
 /** Un modelo local puede tardar minutos en leer la pregunta antes de la primera palabra. */
 function timeLimits(baseUrl: string) {
@@ -20,8 +33,7 @@ function timeLimits(baseUrl: string) {
 /** Pide una respuesta y la entrega según llega. Termina siempre con `end` o con un error. */
 export async function* streamChat(
   connection: Connection,
-  model: string,
-  messages: ChatMessage[],
+  { model, messages, answerTokens }: ChatRequest,
   signal: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
   const limits = timeLimits(connection.baseUrl);
@@ -30,7 +42,12 @@ export async function* streamChat(
     watchdog.expectWithin(limits.connect);
     const response = await request(connection, '/chat/completions', watchdog, {
       method: 'POST',
-      body: JSON.stringify({ model, messages, stream: true, ...answerLimit(connection.baseUrl) }),
+      body: JSON.stringify({
+        model,
+        messages,
+        stream: true,
+        ...hostOptions(connection.baseUrl, answerTokens),
+      }),
     });
     if (!response.body) throw new ProviderError({ kind: 'incomplete' });
 
@@ -38,6 +55,7 @@ export async function* streamChat(
     const decoder = new TextDecoder();
     let pending = '';
     let finishReason: string | null = null;
+    let usage: Usage | null = null;
     let closed = false;
     for (;;) {
       watchdog.expectWithin(limits.idle);
@@ -55,34 +73,66 @@ export async function* streamChat(
         const event = readEvent(data);
         if (event.text) yield { type: 'text', text: event.text };
         finishReason = event.finishReason ?? finishReason;
+        usage = event.usage ?? usage; // Suele llegar en un último evento, sin texto.
       }
       if (done) break;
     }
     if (!closed && finishReason === null) throw new ProviderError({ kind: 'incomplete' });
-    yield { type: 'end', cutShort: finishReason === 'length' };
+    yield { type: 'end', cutShort: finishReason === 'length', usage };
   } finally {
     watchdog.stop();
   }
 }
 
-export async function listModels(connection: Connection, signal: AbortSignal): Promise<string[]> {
+export async function listModels(connection: Connection, signal: AbortSignal): Promise<Model[]> {
   const watchdog = new Watchdog(signal);
   try {
     watchdog.expectWithin(timeLimits(connection.baseUrl).connect);
     const response = await request(connection, '/models', watchdog);
-    const body = (await watchdog.guard(response.json())) as { data?: { id?: unknown }[] } | null;
-    const ids = (body?.data ?? []).map((model) => model.id).filter((id) => typeof id === 'string');
-    return ids.sort((a, b) => a.localeCompare(b));
+    const body = (await watchdog.guard(response.json())) as { data?: ListedModel[] } | null;
+    return (body?.data ?? [])
+      .flatMap((model) =>
+        typeof model.id === 'string' ? [{ id: model.id, contextSize: contextSizeOf(model) }] : [],
+      )
+      .sort((a, b) => a.id.localeCompare(b.id));
   } finally {
     watchdog.stop();
   }
 }
 
-/** OpenAI cambió el nombre de este parámetro; los demás proveedores usan el antiguo. */
-function answerLimit(baseUrl: string) {
-  return new URL(baseUrl).hostname === 'api.openai.com'
-    ? { max_completion_tokens: MAX_ANSWER_TOKENS }
-    : { max_tokens: MAX_ANSWER_TOKENS };
+/** El tamaño de contexto no está en el estándar: cada proveedor lo llama a su manera. */
+interface ListedModel {
+  id?: unknown;
+  context_length?: unknown;
+  context_window?: unknown;
+  max_context_length?: unknown;
+  top_provider?: { context_length?: unknown } | null;
+}
+
+function contextSizeOf(model: ListedModel): number | null {
+  const sizes = [
+    model.context_length,
+    // En OpenRouter, quien sirve el modelo puede admitir menos que el modelo.
+    model.top_provider?.context_length,
+    model.context_window,
+    model.max_context_length,
+  ].filter((size) => typeof size === 'number' && size > 0) as number[];
+  return sizes.length > 0 ? Math.min(...sizes) : null;
+}
+
+/** Lo que cambia según el proveedor. */
+function hostOptions(baseUrl: string, answerTokens: number) {
+  const { hostname } = new URL(baseUrl);
+  return {
+    // OpenAI cambió el nombre de este parámetro; los demás usan el antiguo.
+    ...(hostname === 'api.openai.com'
+      ? { max_completion_tokens: answerTokens }
+      : { max_tokens: answerTokens }),
+    // Solo a quien lo documenta: otro podría rechazar un parámetro que no conoce.
+    ...(['api.openai.com', 'api.groq.com'].includes(hostname) && {
+      stream_options: { include_usage: true },
+    }),
+  };
 }
 
 async function request(
@@ -110,22 +160,35 @@ async function request(
   return response;
 }
 
-function readEvent(data: string): { text: string; finishReason: string | null } {
+interface ReadEvent {
+  text: string;
+  finishReason: string | null;
+  usage: Usage | null;
+}
+
+function readEvent(data: string): ReadEvent {
   let event: {
     choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[];
     error?: { code?: unknown };
+    usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } | null;
   };
   try {
     event = JSON.parse(data);
   } catch {
-    return { text: '', finishReason: null }; // Un evento mal formado no debe cortar el resto.
+    return { text: '', finishReason: null, usage: null }; // Un evento mal formado no debe cortar el resto.
   }
   if (event.error) {
     // Un error a mitad de la respuesta llega dentro del stream, con la conexión en 200.
     throw new ProviderError({ kind: 'http', status: Number(event.error.code) || 500, body: data });
   }
   const choice = event.choices?.[0];
-  return { text: choice?.delta?.content ?? '', finishReason: choice?.finish_reason ?? null };
+  const input = event.usage?.prompt_tokens;
+  const output = event.usage?.completion_tokens;
+  return {
+    text: choice?.delta?.content ?? '',
+    finishReason: choice?.finish_reason ?? null,
+    usage: typeof input === 'number' && typeof output === 'number' ? { input, output } : null,
+  };
 }
 
 /**

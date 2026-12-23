@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { DEFAULT_CONTEXT_SIZE } from '../core/context';
 import type { Conversation } from '../core/conversation';
 import type { Turn } from '../core/turn';
 
@@ -6,6 +7,7 @@ export interface SavedConnection {
   baseUrl: string;
   apiKey: string;
   model: string;
+  contextSize: number;
   usedAt: number;
 }
 
@@ -17,17 +19,27 @@ interface SymbolonDb extends DBSchema {
   turns: { key: [conversationId: string, position: number]; value: SavedTurn };
   /** Una por URL: una clave guardada queda atada al proveedor al que pertenece. */
   connections: { key: string; value: SavedConnection };
+  settings: { key: 'instructions'; value: string };
 }
 
 let connection: Promise<IDBPDatabase<SymbolonDb>> | undefined;
 
 /** Los datos de esta persona. Viven en su navegador y no salen de él. */
 export function openSymbolonDb(): Promise<IDBPDatabase<SymbolonDb>> {
-  connection ??= openDB<SymbolonDb>('symbolon', 1, {
-    upgrade(db) {
-      db.createObjectStore('conversations', { keyPath: 'id' });
-      db.createObjectStore('turns', { keyPath: ['conversationId', 'position'] });
-      db.createObjectStore('connections', { keyPath: 'baseUrl' });
+  connection ??= openDB<SymbolonDb>('symbolon', 2, {
+    async upgrade(db, oldVersion, _newVersion, tx) {
+      if (oldVersion < 1) {
+        db.createObjectStore('conversations', { keyPath: 'id' });
+        db.createObjectStore('turns', { keyPath: ['conversationId', 'position'] });
+        db.createObjectStore('connections', { keyPath: 'baseUrl' });
+      }
+      if (oldVersion < 2) {
+        db.createObjectStore('settings');
+        const connections = tx.objectStore('connections');
+        for (const saved of await connections.getAll()) {
+          await connections.put({ ...saved, contextSize: DEFAULT_CONTEXT_SIZE });
+        }
+      }
     },
     // Otra pestaña con una versión más nueva de la app pide paso: se suelta la conexión.
     blocking: (_current, _blocked, event) => {
