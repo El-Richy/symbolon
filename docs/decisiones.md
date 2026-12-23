@@ -20,3 +20,10 @@ Para cada decisión: qué opciones había, cuál elegí, por qué, y qué cambia
 - **La clave se guarda sin cifrar, y se dice.** _Por qué:_ pendiente.
 - **Las copias llevan conversaciones, pero no claves ni proveedores.** _Por qué:_ pendiente.
 - **Al importar, gana la conversación más reciente.** _Por qué:_ pendiente.
+
+## Etapa 3. Contexto
+
+- **Los turnos entran enteros y, al primero que no cabe, se para.** _Por qué:_ pendiente.
+- **Los tokens se estiman, tirando a contar de más.** _Por qué:_ pendiente.
+- **El panel enseña el informe guardado con la respuesta, no un cálculo nuevo.** _Por qué:_ pendiente.
+- **Si el mensaje no cabe, no se envía ni se recorta.** _Por qué:_ pendiente.

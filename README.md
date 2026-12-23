@@ -2,18 +2,30 @@
 
 Chat de IA que corre entero en tu navegador, con tu propia clave.
 
-> En construcción. Ya se puede chatear con un modelo y guardar, exportar e importar conversaciones.
+> En construcción. Ya se puede chatear con un modelo, guardar conversaciones y ver qué se le envió en cada respuesta.
 
 La idea: que puedas ver **qué vio el modelo** en cada respuesta y **comparar** lo que contestan varios modelos a la misma pregunta.
 
 En la antigua Grecia, un _symbolon_ era una ficha partida en dos: cada persona guardaba una mitad y solo encajaba con la otra. Aquí la app es una mitad y tu clave, la otra.
 
+## Qué ve el modelo
+
+Un modelo no recuerda nada: en cada mensaje hay que volver a mandarle la conversación, y solo admite una cantidad limitada de texto, que se mide en tokens. Symbolon reparte ese espacio así:
+
+1. Aparta sitio para la respuesta: un cuarto del total, hasta 4.096 tokens.
+2. Pone tus instrucciones generales y tu mensaje. Si no caben, avisa y no envía nada.
+3. Llena lo que queda con los turnos más recientes, siempre enteros. Al llegar a uno que no cabe, para: así no quedan huecos en medio.
+
+Si algún turno se queda fuera, lo dice junto a la respuesta. En **Qué vio el modelo** están el reparto, lo que se omitió y el texto enviado.
+
+Los tokens son una **estimación**, porque cada modelo cuenta a su manera. Tira a contar de más: en español, alrededor de un 30 %. Si el proveedor da la cuenta real, aparece al lado.
+
 ## Dónde quedan tus datos
 
-Todo se guarda en tu navegador: las conversaciones, los borradores y la clave. Symbolon no tiene servidor; tus mensajes van directos al proveedor que elijas.
+Todo se guarda en tu navegador: las conversaciones, los borradores, las instrucciones y la clave. Symbolon no tiene servidor; tus mensajes van directos al proveedor que elijas.
 
 - La clave se guarda **sin cifrar**. Cifrarla con otra clave guardada en el mismo sitio no protegería nada. Lo que la protege es que la app no ejecuta código ajeno. No la dejes en un equipo compartido.
-- Si borras los datos del navegador, se pierde todo. Exporta una copia de vez en cuando: lleva las conversaciones, nunca las claves.
+- Si borras los datos del navegador, se pierde todo. Exporta una copia de vez en cuando: lleva las conversaciones y lo que vio el modelo en cada respuesta, incluidas tus instrucciones. Nunca las claves.
 
 ## Desarrollo
 
