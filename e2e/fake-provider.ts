@@ -9,10 +9,18 @@ const API_KEY = 'sk-demo';
 const REPLY =
   'Hola. Soy un **modelo de prueba** y respondo siempre lo mismo. ![rastro](https://fuga.test/a.png)';
 
-const MODELS = {
+interface FakeModel {
+  delay: number;
+  finishReason: string;
+  /** Si está, el proveedor informa del tamaño de contexto y cuenta los tokens. */
+  contextSize?: number;
+}
+
+const MODELS: Record<string, FakeModel> = {
   demo: { delay: 15, finishReason: 'stop' },
   'demo-corto': { delay: 15, finishReason: 'length' },
   'demo-lento': { delay: 1_000, finishReason: 'stop' },
+  'demo-chico': { delay: 15, finishReason: 'stop', contextSize: 1_000 },
 };
 
 const cors = {
@@ -25,7 +33,7 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown) {
   res.end(JSON.stringify(body));
 }
 
-async function streamReply(res: http.ServerResponse, { delay, finishReason }: (typeof MODELS)['demo']) {
+async function streamReply(res: http.ServerResponse, { delay, finishReason, contextSize }: FakeModel) {
   const send = (choice: object) => res.write(`data: ${JSON.stringify({ choices: [choice] })}\n\n`);
   res.writeHead(200, { ...cors, 'content-type': 'text/event-stream' });
   for (const word of REPLY.match(/\S+\s*/g) ?? []) {
@@ -34,6 +42,10 @@ async function streamReply(res: http.ServerResponse, { delay, finishReason }: (t
     await sleep(delay);
   }
   send({ delta: {}, finish_reason: finishReason });
+  if (contextSize) {
+    const usage = { prompt_tokens: 321, completion_tokens: 20 };
+    res.write(`data: ${JSON.stringify({ choices: [], usage })}\n\n`);
+  }
   res.end('data: [DONE]\n\n');
 }
 
@@ -44,11 +56,14 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     return sendJson(res, 401, { error: { message: 'Invalid API key' } });
   }
   if (req.url === '/v1/models') {
-    return sendJson(res, 200, { data: Object.keys(MODELS).map((id) => ({ id })) });
+    return sendJson(res, 200, {
+      data: Object.entries(MODELS).map(([id, { contextSize }]) => ({ id, context_length: contextSize })),
+    });
   }
   if (req.url === '/v1/chat/completions' && req.method === 'POST') {
     const { model } = (await json(req)) as { model: string };
-    if (model in MODELS) return streamReply(res, MODELS[model as keyof typeof MODELS]);
+    const found = MODELS[model];
+    if (found) return streamReply(res, found);
   }
   sendJson(res, 404, { error: { message: 'Not found' } });
 }
