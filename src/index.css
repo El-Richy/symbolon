@@ -250,6 +250,8 @@
   .coin-broken .coin-theirs {
     translate: 34px 0;
     rotate: 12deg;
+  }
+  .coin-broken .half-theirs {
     --face: light-dark(#8a9ea3, #4b6067);
     --edge: light-dark(#6c8086, #35474d);
   }
