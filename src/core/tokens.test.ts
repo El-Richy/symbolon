@@ -18,14 +18,19 @@ test('un texto vacío no ocupa nada', () => {
   expect(estimateTokens('')).toBe(0);
 });
 
-test('con mensajes cortos cubre lo que contó un proveedor real', () => {
-  // Nemotron 3.5 Super por OpenRouter, 24 dic 2026: contó 65 tokens de entrada.
-  const messages = [
-    'Hola',
-    '¡Hola! ¿En qué puedo ayudarte hoy?',
-    '¿Cómo vas? ¿preparado para la navidad? ¿sabes qué día es hoy?',
-  ];
+// Tokens de entrada que contó Nemotron 3.5 Super por OpenRouter, el 24 dic 2026.
+test.each([
+  [27, ['¿Qué es la física cuántica y cómo funciona?']],
+  [
+    65,
+    [
+      'Hola',
+      '¡Hola! ¿En qué puedo ayudarte hoy?',
+      '¿Cómo vas? ¿preparado para la navidad? ¿sabes qué día es hoy?',
+    ],
+  ],
+])('con mensajes cortos cubre los %i que contó un proveedor real', (real, messages) => {
   const total = messages.reduce((sum, text) => sum + messageTokens(text), 0);
-  expect(total).toBeGreaterThanOrEqual(65);
-  expect(total).toBeLessThanOrEqual(65 * 1.5);
+  expect(total).toBeGreaterThanOrEqual(real);
+  expect(total).toBeLessThanOrEqual(real * 1.5);
 });

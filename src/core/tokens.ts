@@ -1,9 +1,9 @@
 /**
  * Lo que cada mensaje ocupa además de su texto: marcas de inicio, fin y quién habla.
- * Cambia con el modelo, y se nota en los mensajes cortos. Con 4 no alcanzaba: ver la
- * prueba con una conversación real.
+ * Cambia con el modelo, y se nota en los mensajes cortos. Sale de conversaciones
+ * reales: ver las pruebas.
  */
-const MESSAGE_OVERHEAD = 10;
+const MESSAGE_OVERHEAD = 15;
 
 const PIECES =
   /(?<latin>[\p{Script=Latin}\p{M}]+)|(?<letters>\p{L}+)|(?<digit>\p{N})|(?<space>\s+)|(?<sign>[!-~])|[^]/gu;

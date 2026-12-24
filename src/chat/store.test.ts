@@ -227,7 +227,7 @@ test('una pregunta que no cabe no se envía y se explica', () => {
   expect(chat().send(null, 'abc'.repeat(7_000))).toBeNull();
   expect(fetchMock).not.toHaveBeenCalled();
   expect(chat().conversations).toEqual([]);
-  expect(chat().notice).toContain('7.010 tokens y en este modelo caben 6.000');
+  expect(chat().notice).toContain('7.015 tokens y en este modelo caben 6.000');
 });
 
 test('reintentar con un modelo donde ya no cabe conserva la respuesta anterior', async () => {
