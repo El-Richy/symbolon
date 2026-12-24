@@ -170,7 +170,11 @@ function readEvent(data: string): ReadEvent {
   let event: {
     choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[];
     error?: { code?: unknown };
-    usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } | null;
+    usage?: {
+      prompt_tokens?: unknown;
+      completion_tokens?: unknown;
+      completion_tokens_details?: { reasoning_tokens?: unknown } | null;
+    } | null;
   };
   try {
     event = JSON.parse(data);
@@ -184,10 +188,14 @@ function readEvent(data: string): ReadEvent {
   const choice = event.choices?.[0];
   const input = event.usage?.prompt_tokens;
   const output = event.usage?.completion_tokens;
+  const reasoning = event.usage?.completion_tokens_details?.reasoning_tokens;
   return {
     text: choice?.delta?.content ?? '',
     finishReason: choice?.finish_reason ?? null,
-    usage: typeof input === 'number' && typeof output === 'number' ? { input, output } : null,
+    usage:
+      typeof input === 'number' && typeof output === 'number'
+        ? { input, output, reasoning: typeof reasoning === 'number' ? reasoning : null }
+        : null,
   };
 }
 

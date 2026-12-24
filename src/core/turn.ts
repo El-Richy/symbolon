@@ -4,7 +4,10 @@ export type AnswerStatus = 'streaming' | 'done' | 'cancelled' | 'failed';
 
 export interface Usage {
   input: number;
+  /** Incluye el razonamiento. */
   output: number;
+  /** Lo que el modelo gastó en razonar antes de responder, o `null` si el proveedor no lo separa. */
+  reasoning: number | null;
 }
 
 export interface Answer {

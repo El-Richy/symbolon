@@ -23,6 +23,11 @@ export function ContextPanel(props: Props) {
   );
 }
 
+/** Sin esta nota, una respuesta corta con cientos de tokens parece un error. */
+function reasoningNote({ reasoning }: Usage): string {
+  return reasoning ? `, de ellos ${formatCount(reasoning)} de razonamiento, que aquí no se muestra` : '';
+}
+
 const SPEAKERS: Record<ChatMessage['role'], string> = {
   system: 'Instrucciones',
   user: 'Tú',
@@ -66,7 +71,7 @@ function ContextDetails({ conversationId, turn, report, usage }: Props) {
       <p>
         {usage
           ? `Enviado: ${formatCount(sent)} estimados; el proveedor contó ${formatCount(usage.input)}. ` +
-            `Respuesta: ${formatCount(usage.output)}.`
+            `Respuesta: ${formatCount(usage.output)}${reasoningNote(usage)}.`
           : `Enviado: ${formatCount(sent)} estimados. El proveedor no dio la cuenta real.`}
       </p>
       {report.omitted.length > 0 && (

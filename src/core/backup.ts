@@ -92,7 +92,11 @@ function readContext(value: unknown): ContextReport {
 
 function readUsage(value: unknown): Usage {
   const source = record(value);
-  return { input: count(source.input), output: count(source.output) };
+  return {
+    input: count(source.input),
+    output: count(source.output),
+    reasoning: source.reasoning == null ? null : count(source.reasoning),
+  };
 }
 
 function record(value: unknown): Record<string, unknown> {

@@ -218,5 +218,19 @@ test('entrega los tokens que contó el proveedor, que llegan tras el final y sin
     'data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3}}\n\n',
     'data: [DONE]\n\n',
   );
-  expect((await collect()).at(-1)).toEqual({ type: 'end', cutShort: false, usage: { input: 12, output: 3 } });
+  expect((await collect()).at(-1)).toEqual({
+    type: 'end',
+    cutShort: false,
+    usage: { input: 12, output: 3, reasoning: null },
+  });
+});
+
+test('separa los tokens de razonamiento si el proveedor los da', async () => {
+  const usage = {
+    prompt_tokens: 65,
+    completion_tokens: 545,
+    completion_tokens_details: { reasoning_tokens: 400 },
+  };
+  respondWithText(token('Hola'), `data: ${JSON.stringify({ choices: [], usage })}\n\n`, 'data: [DONE]\n\n');
+  expect((await collect()).at(-1)).toMatchObject({ usage: { input: 65, output: 545, reasoning: 400 } });
 });

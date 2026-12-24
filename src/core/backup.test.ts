@@ -68,11 +68,11 @@ const context = {
 
 test('conserva lo que vio el modelo y los tokens que contó el proveedor', () => {
   const text = backup((copy) =>
-    Object.assign(copy.turns[0]!.answers[0]!, { context, usage: { input: 9, output: 1 } }),
+    Object.assign(copy.turns[0]!.answers[0]!, { context, usage: { input: 9, output: 5, reasoning: 4 } }),
   );
   expect(readBackup(text)[0]?.turns[0]?.answers[0]).toMatchObject({
     context,
-    usage: { input: 9, output: 1 },
+    usage: { input: 9, output: 5, reasoning: 4 },
   });
 });
 

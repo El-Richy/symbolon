@@ -36,6 +36,7 @@ test('avisa de lo que no cabe y enseña justo lo que se envió', async ({ page }
   await page.reload();
   await page.getByText('Qué vio el modelo').last().click();
   await expect(page.getByText('el proveedor contó 321')).toBeVisible();
+  await expect(page.getByText('Respuesta: 60, de ellos 40 de razonamiento')).toBeVisible();
   await expect(page.getByText('No cabía: Primera')).toBeVisible();
   expect(messages[0]?.content).toBe('Responde en verso.');
   expect(messages.map(({ content }) => content).join()).not.toContain('Primera');

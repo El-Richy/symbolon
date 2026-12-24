@@ -43,7 +43,11 @@ async function streamReply(res: http.ServerResponse, { delay, finishReason, cont
   }
   send({ delta: {}, finish_reason: finishReason });
   if (contextSize) {
-    const usage = { prompt_tokens: 321, completion_tokens: 20 };
+    const usage = {
+      prompt_tokens: 321,
+      completion_tokens: 60,
+      completion_tokens_details: { reasoning_tokens: 40 },
+    };
     res.write(`data: ${JSON.stringify({ choices: [], usage })}\n\n`);
   }
   res.end('data: [DONE]\n\n');
