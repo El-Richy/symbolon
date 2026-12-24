@@ -34,3 +34,11 @@ Para cada decisión: qué opciones había, cuál elegí, por qué, y qué cambia
 - **La mascota se mueve con lo que pasa en el chat.** _Por qué:_ Quería algo más interactivo y más inteligente, no una animación y ya.
 - **El naranja es lo tuyo y el petróleo, lo del modelo.** _Por qué:_ pendiente.
 - **La mascota se puede quitar.** _Por qué:_ pendiente.
+
+## Etapa 5. Comparar
+
+- **Tres modelos como máximo.** _Por qué:_ pendiente.
+- **La conversación sigue solo con la respuesta elegida.** _Por qué:_ pendiente.
+- **Si un modelo vio menos que otro, se avisa.** _Por qué:_ pendiente.
+- **El costo se enseña antes de enviar, y solo si el precio se conoce.** _Por qué:_ pendiente.
+- **El resumen es opcional y no dice de qué modelo es cada respuesta.** _Por qué:_ pendiente.

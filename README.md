@@ -18,6 +18,7 @@ En la antigua Grecia, un _symbolon_ era una ficha partida en dos: cada persona g
 
 ## Qué hace
 
+- Hace la misma pregunta a dos o tres modelos a la vez, para comparar.
 - Chatea con OpenRouter, OpenAI, Groq, Mistral, DeepSeek, Gemini, Cerebras o un modelo en tu propio equipo.
 - Guarda, busca, renombra, exporta e importa conversaciones.
 - Enseña el razonamiento del modelo mientras llega, si el proveedor lo entrega.
@@ -36,6 +37,18 @@ Si algún turno se queda fuera, lo dice junto a la respuesta. En **Qué vio** es
 Algunos modelos razonan antes de responder. Si el proveedor entrega ese texto, está en **Razonamiento**, debajo de la respuesta. Se guarda con ella, pero no se le reenvía al modelo.
 
 Los tokens son una **estimación**, porque cada modelo cuenta a su manera. Tira a contar de más: en español, alrededor de un 30 %. Si el proveedor da la cuenta real, aparece al lado.
+
+## Comparar
+
+![Tres modelos responden a la misma pregunta, en columnas](docs/comparar.png)
+
+Un solo modelo tiene sus sesgos, y no se notan hasta que otro responde distinto. Con el botón que hay junto al cuadro de texto eliges uno o dos modelos más, y todos reciben la misma pregunta. Pueden ser de proveedores distintos.
+
+- Cada respuesta va por su cuenta: se cancela o se reintenta sola, y si una falla, las otras siguen.
+- Antes de enviar ves cuántos tokens son y cuánto puede costar como mucho. Después, en **Qué vio**, el costo aproximado con el uso que informa el proveedor. El precio solo aparece si el proveedor lo publica, como OpenRouter.
+- **Seguir con esta** elige con cuál continúa la conversación. Las demás se guardan, pero los modelos ya no las leen.
+- Cada modelo recibe lo que le cabe. Si alguno vio menos conversación, se avisa, porque la comparación no sería pareja.
+- **Resumir en qué coinciden** es opcional y cuesta otra llamada. Quien resume recibe las respuestas como A, B y C, sin saber de qué modelo es cada una. Aun así, puede equivocarse o reconocer su propio estilo.
 
 ## Bolo
 
@@ -110,7 +123,6 @@ docs/            Decisiones del proyecto
 
 ## Después
 
-- **Comparar**: la misma pregunta a dos o tres modelos a la vez, para no quedarse con el sesgo de uno solo.
 - Proyectos, con sus instrucciones y archivos.
 - Memoria entre conversaciones, guardada también en el navegador.
 
