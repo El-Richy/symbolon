@@ -68,6 +68,13 @@ test('una pregunta nueva queda arriba, con sitio para la respuesta', async ({ pa
   expect(box?.y).toBeLessThan(100);
 });
 
+test('incluye las licencias de terceros, también las de los estilos', async ({ page }) => {
+  await page.goto('/#/datos');
+  const href = await page.getByRole('link', { name: 'otros proyectos' }).getAttribute('href');
+  const text = await (await page.request.get(`/${href}`)).text();
+  for (const name of ['react-markdown', 'tailwindcss', 'SIL Open Font License']) expect(text).toContain(name);
+});
+
 const SCREENS = ['', 'conversaciones', 'conexion', 'instrucciones', 'apariencia', 'datos', 'no-existe'];
 
 for (const colorScheme of ['light', 'dark'] as const) {

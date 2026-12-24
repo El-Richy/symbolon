@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
@@ -43,10 +44,31 @@ function security(): Plugin {
   };
 }
 
+const LICENSES = 'licencias.txt';
+
+/** Vite reúne las licencias del JavaScript. Faltan las de lo que acaba en el CSS. */
+function styleLicenses(): Plugin {
+  return {
+    name: 'style-licenses',
+    apply: 'build',
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const file = bundle[LICENSES];
+        if (file?.type !== 'asset') throw new Error(`Vite no generó ${LICENSES}`);
+        for (const name of ['tailwindcss', '@fontsource-variable/schibsted-grotesk']) {
+          file.source += `\n## ${name}\n\n${readFileSync(`node_modules/${name}/LICENSE`, 'utf8')}`;
+        }
+      },
+    },
+  };
+}
+
 export default defineConfig({
   // Rutas relativas: el sitio funciona en la raíz de un dominio o en una subcarpeta.
   base: './',
-  plugins: [react(), tailwindcss(), security()],
+  plugins: [react(), tailwindcss(), security(), styleLicenses()],
+  build: { license: { fileName: LICENSES } },
   server: { host: '127.0.0.1', port: 8110, strictPort: true },
   preview: { host: '127.0.0.1', port: 8164, strictPort: true },
   test: {

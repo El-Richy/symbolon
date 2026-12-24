@@ -99,6 +99,13 @@ export function DataScreen() {
           Borrar todo…
         </button>
       </section>
+      <p className="text-sm text-muted">
+        Symbolon es código abierto, con licencia MIT. Usa piezas de{' '}
+        <a href="./licencias.txt" target="_blank" rel="noopener noreferrer">
+          otros proyectos
+        </a>
+        .
+      </p>
       {confirming && (
         <Dialog
           title="¿Borrar todo?"
