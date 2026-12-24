@@ -4,14 +4,11 @@ import { availableModels, useChatStore } from '../chat/store';
 import { MAX_COMPARED } from '../core/comparison';
 import type { SavedConnection } from '../storage/db';
 import { PROVIDERS } from '../providers/catalog';
+import { providerName } from '../providers/names';
 import { ConnectionLink } from './ConnectionLink';
 import { ModelFields } from './ModelFields';
 import { Page } from './Page';
 import { useModelPick } from './useModelPick';
-
-const providerName = (baseUrl: string) =>
-  PROVIDERS.find((provider) => provider.baseUrl === baseUrl)?.label.replace(' (recomendado)', '') ??
-  new URL(baseUrl).host;
 
 export function CompareScreen() {
   const connections = useChatStore((state) => state.connections);
@@ -76,45 +73,78 @@ function ModelName({ baseUrl, model }: { baseUrl: string; model: string }) {
 
 function AddModel({ connections }: { connections: SavedModel[] }) {
   const comparison = useChatStore((state) => state.comparison);
-  const setComparison = useChatStore((state) => state.setComparison);
+  const addModel = useChatStore((state) => state.addModel);
   const [baseUrl, setBaseUrl] = useState(connections[0]!.baseUrl);
-  const connection = connections.find((one) => one.baseUrl === baseUrl) ?? connections[0]!;
+  const [newKey, setNewKey] = useState('');
+  const saved = connections.find((one) => one.baseUrl === baseUrl);
+  const connection = { baseUrl, apiKey: saved?.apiKey ?? newKey.trim() };
+  // Los que ya tienen clave y, detrás, los que la necesitan.
+  const unsaved = PROVIDERS.filter(
+    (one) => one.baseUrl && !connections.some((connection) => connection.baseUrl === one.baseUrl),
+  );
+  const provider = PROVIDERS.find((one) => one.baseUrl === baseUrl);
   const pick = useModelPick();
   const { contextSize, ...details } = pick.details();
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    const added = { ...details, baseUrl: connection.baseUrl, contextSize: Number(contextSize) };
-    const same = (one: { baseUrl: string; model: string }) =>
-      one.baseUrl === added.baseUrl && one.model === added.model;
-    if (availableModels({ connections, comparison }).some(same)) {
-      pick.setError('Ese modelo ya está en la lista.');
-      return;
-    }
-    setComparison({ on: true, models: [...comparison.models.filter((one) => !same(one)), added] });
+    const repeated = availableModels({ connections, comparison }).some(
+      (one) => one.baseUrl === baseUrl && one.model === details.model,
+    );
+    if (repeated) pick.setError('Ese modelo ya está en la lista.');
+    else addModel({ ...details, ...connection, contextSize: Number(contextSize) });
   };
 
   return (
     <form className="space-y-4" onSubmit={handleSubmit}>
       <h2 className="font-semibold">Añadir un modelo</h2>
-      {connections.length > 1 && (
-        <label className="block space-y-1">
-          <span>Proveedor</span>
-          <select
-            className="field w-full"
-            value={connection.baseUrl}
-            onChange={(event) => {
-              setBaseUrl(event.target.value);
-              pick.reset();
-            }}
-          >
-            {connections.map((one) => (
-              <option key={one.baseUrl} value={one.baseUrl}>
+      <label className="block space-y-1">
+        <span>Proveedor</span>
+        <select
+          className="field w-full"
+          value={baseUrl}
+          onChange={(event) => {
+            setBaseUrl(event.target.value);
+            setNewKey(''); // La clave es de un proveedor: no debe acabar en otro.
+            pick.reset();
+          }}
+        >
+          {connections.map((one) => (
+            <option key={one.baseUrl} value={one.baseUrl}>
+              {providerName(one.baseUrl)}
+            </option>
+          ))}
+          <optgroup label="Con una clave nueva">
+            {unsaved.map((one) => (
+              <option key={one.id} value={one.baseUrl}>
                 {providerName(one.baseUrl)}
               </option>
             ))}
-          </select>
-        </label>
+          </optgroup>
+        </select>
+      </label>
+      {!saved && (
+        <>
+          <label className="block space-y-1">
+            <span>Clave de API</span>
+            <input
+              className="field w-full"
+              type="password"
+              autoComplete="off"
+              required
+              value={newKey}
+              onChange={(event) => setNewKey(event.target.value)}
+            />
+          </label>
+          <p className="text-sm text-muted">
+            Se guarda en este navegador, sin cifrar.{' '}
+            {provider?.keysUrl && (
+              <a href={provider.keysUrl} target="_blank" rel="noopener noreferrer">
+                Conseguir una clave
+              </a>
+            )}
+          </p>
+        </>
       )}
       <ModelFields pick={pick} contextSize={contextSize} />
       {pick.error && (
@@ -136,8 +166,8 @@ function AddModel({ connections }: { connections: SavedModel[] }) {
         </button>
       </div>
       <p className="text-sm text-muted">
-        Puedes usar cualquier proveedor del que ya guardaste una clave. Para otro, primero{' '}
-        <ConnectionLink>conéctalo</ConnectionLink>.
+        Pueden ser del mismo proveedor o de otro. Si el tuyo no está en la lista, primero{' '}
+        <ConnectionLink>conéctalo con su dirección</ConnectionLink>.
       </p>
     </form>
   );

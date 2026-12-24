@@ -14,6 +14,8 @@ export interface Usage {
 export interface Answer {
   id: string;
   model: string;
+  /** El proveedor al que se le pidió, o `null` si no se sabe: las copias no lo llevan. */
+  baseUrl: string | null;
   text: string;
   /** Lo que el modelo pensó antes de responder, si el proveedor lo entrega. No se le reenvía. */
   reasoning: string;

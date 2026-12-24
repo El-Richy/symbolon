@@ -6,6 +6,7 @@ import { costOf, estimateCost, formatCost } from '../core/cost';
 import { formatCount } from '../core/format';
 import { shortModelName } from '../core/model-name';
 import type { Answer, Turn } from '../core/turn';
+import { distinctNames } from '../providers/names';
 import { Dialog } from './Dialog';
 import { Markdown } from './Markdown';
 
@@ -38,6 +39,7 @@ function SummaryDialog({
   const summarize = useChatStore((state) => state.summarize);
   const models = availableModels({ connections, comparison });
   const [index, setIndex] = useState(0);
+  const names = distinctNames(models);
   const active = models[index] ?? models[0];
   const composed = active && composeSummary(turn, active);
 
@@ -61,7 +63,7 @@ function SummaryDialog({
         >
           {models.map(({ baseUrl, model }, position) => (
             <option key={`${baseUrl} ${model}`} value={position}>
-              {shortModelName(model)}
+              {names[position]}
             </option>
           ))}
         </select>
@@ -93,13 +95,15 @@ function describeCall(call: Parameters<typeof estimateCost>[0][number]): string 
 
 interface SummaryProps {
   turn: Turn;
+  /** Los de `turn.answers`, en el mismo orden. */
+  names: string[];
   summary: Answer;
   isLast: boolean;
   /** El botón para repetirlo. */
   children: ReactNode;
 }
 
-export function SummaryView({ turn, summary, isLast, children }: SummaryProps) {
+export function SummaryView({ turn, names, summary, isLast, children }: SummaryProps) {
   const { usage, price } = summary;
   return (
     // Con sitio reservado, crece a la vista en lugar de por debajo del cuadro de texto.
@@ -108,7 +112,7 @@ export function SummaryView({ turn, summary, isLast, children }: SummaryProps) {
         <h2 className="text-base font-semibold">En qué coinciden y en qué no</h2>
         <p className="text-muted">
           {labelledAnswers(turn)
-            .map(({ letter, answer }) => `${letter}: ${shortModelName(answer.model)}`)
+            .map(({ letter, answer }) => `${letter}: ${names[turn.answers.indexOf(answer)]}`)
             .join(' · ')}
         </p>
         {summary.text && <Markdown text={summary.text} />}

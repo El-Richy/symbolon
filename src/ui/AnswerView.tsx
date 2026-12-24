@@ -9,21 +9,23 @@ export interface AnswerProps {
   conversationId: string;
   turn: Turn;
   answer: Answer;
+  /** El del modelo, corto pero distinto de los demás del turno. */
+  name: string;
   /** Solo el último turno se puede reintentar o cambiar: los demás ya tienen conversación detrás. */
   isLast: boolean;
 }
 
-export function AnswerView({ conversationId, turn, answer, isLast }: AnswerProps) {
+export function AnswerView({ conversationId, turn, answer, name, isLast }: AnswerProps) {
   // Si llegan palabras más deprisa de lo que se pueden dibujar, escribir en el cuadro va primero.
   const text = useDeferredValue(answer.text);
   const unseen = answer.context?.omitted.filter(({ reason }) => reason === 'no-space').length ?? 0;
   return (
     <section
-      aria-label={`Respuesta de ${answer.model}`}
+      aria-label={`Respuesta de ${name}`}
       aria-busy={answer.status === 'streaming'}
       className="space-y-3"
     >
-      <Strip answer={answer} chosen={answer.id === turn.chosenId} />
+      <Strip answer={answer} name={name} chosen={answer.id === turn.chosenId} />
       {unseen > 0 && (
         <p className="text-sm text-muted">
           {unseen === 1

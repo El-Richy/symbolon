@@ -1,4 +1,3 @@
-import { shortModelName } from '../core/model-name';
 import { phaseOf, type Answer, type Phase } from '../core/turn';
 import { Coin } from './Coin';
 
@@ -14,12 +13,13 @@ const TAIL = 64;
 
 interface Props {
   answer: Answer;
+  name: string;
   /** Solo se completa la ficha de la respuesta con la que sigue la conversación. */
   chosen: boolean;
 }
 
 /** La ficha, con el nombre del modelo o en qué va. */
-export function Strip({ answer, chosen }: Props) {
+export function Strip({ answer, name, chosen }: Props) {
   const phase = phaseOf(answer);
   const status = STATUS[phase];
   return (
@@ -34,7 +34,7 @@ export function Strip({ answer, chosen }: Props) {
           <p className="line-clamp-2 wrap-anywhere">{tail(answer.reasoning)}</p>
         ) : (
           <p className="truncate" title={answer.model}>
-            {shortModelName(answer.model)}
+            {name}
           </p>
         )}
       </div>

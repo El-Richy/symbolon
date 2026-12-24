@@ -6,7 +6,7 @@ import { ContextPanel } from './ContextPanel';
 type Panel = 'context' | 'reasoning';
 
 /** Lo que se puede hacer con una respuesta. Los paneles se dibujan al abrirlos: pueden ser muy largos. */
-export function AnswerTools({ conversationId, turn, answer, isLast }: AnswerProps) {
+export function AnswerTools({ conversationId, turn, answer, isLast }: Omit<AnswerProps, 'name'>) {
   const [open, setOpen] = useState<Panel | null>(null);
   const [copied, setCopied] = useState('');
   const panelId = useId();

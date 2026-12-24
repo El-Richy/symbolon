@@ -5,6 +5,7 @@ import type { Answer, Turn } from './turn';
 const answer = (id: string, change: Partial<Answer> = {}): Answer => ({
   id,
   model: `modelo-${id}`,
+  baseUrl: null,
   text: `texto ${id}`,
   reasoning: '',
   status: 'done',

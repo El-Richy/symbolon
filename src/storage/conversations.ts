@@ -10,7 +10,11 @@ function toTurn({ id, question, answers, chosenId, summary }: SavedTurn): Turn {
   return settleTurn({
     id,
     question,
-    answers: answers.map((answer) => ({ ...answer, price: answer.price ?? null })),
+    answers: answers.map((answer) => ({
+      ...answer,
+      baseUrl: answer.baseUrl ?? null,
+      price: answer.price ?? null,
+    })),
     chosenId,
     summary: summary ?? null,
   });

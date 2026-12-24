@@ -28,6 +28,7 @@ const turn = (question: string, status: 'streaming' | 'done' = 'done'): Turn => 
     {
       id: 'a',
       model: 'demo',
+      baseUrl: null,
       text: 'ok',
       reasoning: '',
       status,

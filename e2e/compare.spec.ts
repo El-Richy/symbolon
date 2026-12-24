@@ -128,3 +128,26 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(await violations()).toEqual([]);
   });
 }
+
+test('mezcla proveedores: la clave del otro se pone ahí mismo', async ({ page }) => {
+  const sent: string[] = [];
+  await page.route('https://api.cerebras.ai/**', async (route) => {
+    sent.push((await route.request().headerValue('authorization')) ?? '');
+    await route.fulfill({
+      headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+      contentType: 'text/event-stream',
+      body: 'data: {"choices":[{"delta":{"content":"Otra voz."},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+    });
+  });
+  await connect(page);
+  await page.getByRole('link', { name: 'Comparar modelos' }).click();
+  await page.getByLabel('Proveedor').selectOption('Cerebras');
+  await page.getByLabel('Clave de API').fill('sk-otra');
+  await page.getByLabel('Modelo', { exact: true }).fill('demo');
+  await page.getByRole('button', { name: 'Añadir' }).click();
+  await page.getByRole('link', { name: 'Volver al chat' }).click();
+  await ask(page, 'Hola');
+  await expect(done(page, 'demo · 127.0.0.1:8165')).toBeVisible();
+  await expect(reply(page, 'demo · Cerebras').getByText('Otra voz.')).toBeVisible();
+  expect(sent.at(-1)).toBe('Bearer sk-otra');
+});

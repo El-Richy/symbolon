@@ -42,7 +42,7 @@ Los tokens son una **estimación**, porque cada modelo cuenta a su manera. Tira 
 
 ![Tres modelos responden a la misma pregunta, en columnas](docs/comparar.png)
 
-Un solo modelo tiene sus sesgos, y no se notan hasta que otro responde distinto. Con el botón que hay junto al cuadro de texto eliges uno o dos modelos más, y todos reciben la misma pregunta. Pueden ser de proveedores distintos.
+Un solo modelo tiene sus sesgos, y no se notan hasta que otro responde distinto. Con el botón que hay junto al cuadro de texto eliges uno o dos modelos más, y todos reciben la misma pregunta. Pueden ser de proveedores distintos, cada uno con su clave, o varios del mismo.
 
 - Cada respuesta va por su cuenta: se cancela o se reintenta sola, y si una falla, las otras siguen.
 - Antes de enviar ves cuántos tokens son y cuánto puede costar como mucho. Después, en **Qué vio**, el costo aproximado con el uso que informa el proveedor. El precio solo aparece si el proveedor lo publica, como OpenRouter.
@@ -69,7 +69,7 @@ Todo se guarda en tu navegador: las conversaciones, los borradores, las instrucc
 - No sincroniza entre equipos. Para pasar de uno a otro, exporta e importa.
 - Solo envía texto: todavía no admite archivos ni imágenes.
 - El tamaño de contexto se rellena solo si el proveedor lo informa. Si no, se supone uno pequeño y lo puedes cambiar.
-- Algunos proveedores no permiten llamadas desde el navegador. A muchos de sus modelos se llega por OpenRouter.
+- Algunos proveedores, como NVIDIA, no permiten llamadas desde el navegador. A muchos de sus modelos se llega por OpenRouter.
 - Con una clave real está probado en OpenRouter. Los demás usan la misma API, pero falta confirmarlo uno por uno.
 
 ## Decisiones

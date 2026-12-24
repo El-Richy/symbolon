@@ -5,6 +5,7 @@ import type { Answer, Turn } from './turn';
 const answer = (id: string, text: string): Answer => ({
   id,
   model: 'demo',
+  baseUrl: null,
   text,
   reasoning: '',
   status: 'done',

@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { shortModelName } from '../core/model-name';
 import type { Turn } from '../core/turn';
 import { AnswerView } from './AnswerView';
 import { ComparisonView } from './ComparisonView';
@@ -19,7 +20,15 @@ export const TurnView = memo(function TurnView({ conversationId, turn, isLast }:
       {others.length > 0 ? (
         <ComparisonView conversationId={conversationId} turn={turn} isLast={isLast} />
       ) : (
-        only && <AnswerView conversationId={conversationId} turn={turn} answer={only} isLast={isLast} />
+        only && (
+          <AnswerView
+            conversationId={conversationId}
+            turn={turn}
+            answer={only}
+            name={shortModelName(only.model)}
+            isLast={isLast}
+          />
+        )
       )}
     </article>
   );

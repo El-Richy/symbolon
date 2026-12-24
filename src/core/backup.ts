@@ -15,7 +15,8 @@ export interface FullConversation extends Conversation {
  * que vio el modelo, así que las instrucciones que se usaron van dentro.
  */
 export function writeBackup(conversations: FullConversation[], now: Date): string {
-  return JSON.stringify({ format: FORMAT, version: VERSION, exportedAt: now.toISOString(), conversations });
+  const backup = { format: FORMAT, version: VERSION, exportedAt: now.toISOString(), conversations };
+  return JSON.stringify(backup, (key, value: unknown) => (key === 'baseUrl' ? undefined : value));
 }
 
 /**
@@ -64,6 +65,7 @@ function readAnswer(value: unknown): Answer {
   return {
     id: id(source.id),
     model: string(source.model),
+    baseUrl: null,
     text: string(source.text),
     reasoning: source.reasoning == null ? '' : string(source.reasoning),
     status,

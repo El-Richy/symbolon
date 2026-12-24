@@ -1,6 +1,6 @@
 import { useId, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { labelledAnswers, sawLess } from '../core/comparison';
-import { shortModelName } from '../core/model-name';
+import { distinctNames } from '../providers/names';
 import { isBusy, phaseOf, type Phase, type Turn } from '../core/turn';
 import { AnswerView } from './AnswerView';
 import { SummaryButton, SummaryView } from './Summary';
@@ -18,9 +18,10 @@ interface Props {
 export function ComparisonView({ conversationId, turn, isLast }: Props) {
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const wide = useWide();
+  const names = distinctNames(turn.answers);
   const open = expanded ?? isLast;
   const chosen = turn.answers.find(({ id }) => id === turn.chosenId);
-  const less = sawLess(turn.answers).map(({ model }) => shortModelName(model));
+  const less = sawLess(turn.answers).map((answer) => names[turn.answers.indexOf(answer)]!);
 
   const summaryButton = isLast && !isBusy([turn]) && labelledAnswers(turn).length > 1 && (
     <SummaryButton conversationId={conversationId} turn={turn} />
@@ -32,21 +33,29 @@ export function ComparisonView({ conversationId, turn, isLast }: Props) {
         <>
           {less.length > 0 && (
             <p className="text-sm text-muted">
-              La comparación no es del todo pareja: {names.format(less)}{' '}
-              {less.length === 1 ? 'vio' : 'vieron'} menos conversación, porque no le cabía toda.
+              La comparación no es del todo pareja: {list.format(less)} {less.length === 1 ? 'vio' : 'vieron'}{' '}
+              menos conversación, porque no le cabía toda.
             </p>
           )}
           {wide ? (
-            <Columns conversationId={conversationId} turn={turn} isLast={isLast} />
+            <Columns names={names} conversationId={conversationId} turn={turn} isLast={isLast} />
           ) : (
-            <Tabs conversationId={conversationId} turn={turn} isLast={isLast} />
+            <Tabs names={names} conversationId={conversationId} turn={turn} isLast={isLast} />
           )}
         </>
       ) : (
-        chosen && <AnswerView conversationId={conversationId} turn={turn} answer={chosen} isLast={false} />
+        chosen && (
+          <AnswerView
+            conversationId={conversationId}
+            turn={turn}
+            answer={chosen}
+            name={names[turn.answers.indexOf(chosen)]!}
+            isLast={false}
+          />
+        )
       )}
       {open && turn.summary ? (
-        <SummaryView turn={turn} summary={turn.summary} isLast={isLast}>
+        <SummaryView turn={turn} names={names} summary={turn.summary} isLast={isLast}>
           {summaryButton}
         </SummaryView>
       ) : (
@@ -61,17 +70,27 @@ export function ComparisonView({ conversationId, turn, isLast }: Props) {
   );
 }
 
-const names = new Intl.ListFormat('es');
+const list = new Intl.ListFormat('es');
 
-function Columns({ conversationId, turn, isLast }: Props) {
+interface AllProps extends Props {
+  names: string[];
+}
+
+function Columns({ conversationId, turn, names, isLast }: AllProps) {
   return (
     <div
       className="comparison grid items-start gap-3"
       style={{ gridTemplateColumns: `repeat(${turn.answers.length}, minmax(0, 1fr))` }}
     >
-      {turn.answers.map((answer) => (
+      {turn.answers.map((answer, index) => (
         <div key={answer.id} className="answer-card" data-chosen={answer.id === turn.chosenId || undefined}>
-          <AnswerView conversationId={conversationId} turn={turn} answer={answer} isLast={isLast} />
+          <AnswerView
+            conversationId={conversationId}
+            turn={turn}
+            answer={answer}
+            name={names[index]!}
+            isLast={isLast}
+          />
         </div>
       ))}
     </div>
@@ -87,7 +106,7 @@ const STATES: Record<Phase, string> = {
   failed: 'falló',
 };
 
-function Tabs({ conversationId, turn, isLast }: Props) {
+function Tabs({ conversationId, turn, names, isLast }: AllProps) {
   // Por posición y no por id: al reintentar, la respuesta es otra pero su pestaña es la misma.
   const [selected, setSelected] = useState(() =>
     Math.max(
@@ -122,7 +141,7 @@ function Tabs({ conversationId, turn, isLast }: Props) {
             className="chip min-w-0 flex-1 flex-col justify-center px-2 py-1.5 leading-tight"
             onClick={() => setSelected(index)}
           >
-            <span className="w-full truncate text-center">{shortModelName(one.model)}</span>
+            <span className="w-full truncate text-center">{names[index]}</span>
             <span className="text-xs">{one.id === turn.chosenId ? 'elegida' : STATES[phaseOf(one)]}</span>
           </button>
         ))}
@@ -133,6 +152,7 @@ function Tabs({ conversationId, turn, isLast }: Props) {
           conversationId={conversationId}
           turn={turn}
           answer={answer}
+          name={names[turn.answers.indexOf(answer)]!}
           isLast={isLast}
         />
       </div>

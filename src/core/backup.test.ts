@@ -15,6 +15,7 @@ const conversation: FullConversation = {
         {
           id: 'a1',
           model: 'demo',
+          baseUrl: null,
           text: 'Quito',
           reasoning: '',
           status: 'done',
@@ -37,6 +38,13 @@ const backup = (change: (copy: FullConversation) => void) => {
 
 test('lo que se exporta se puede volver a leer igual', () => {
   expect(readBackup(writeBackup([conversation], new Date(0)))).toEqual([conversation]);
+});
+
+test('la copia no dice a qué proveedor se preguntó', () => {
+  const baseUrl = 'http://192.0.2.1:8080/v1';
+  const text = backup((copy) => (copy.turns[0]!.answers[0]!.baseUrl = baseUrl));
+  expect(text).not.toContain('192.0.2.1');
+  expect(readBackup(text)).toEqual([conversation]);
 });
 
 test('una copia de la 1.0, sin precios ni resumen, se sigue leyendo', () => {

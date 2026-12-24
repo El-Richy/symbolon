@@ -65,6 +65,8 @@ interface ChatState {
   /** Valen desde ya. Devuelve si además quedaron guardadas. */
   setInstructions: (text: string) => Promise<boolean>;
   setComparison: (comparison: Comparison) => void;
+  /** Añade un modelo a la comparación. Si su proveedor es nuevo, guarda la clave sin cambiar el activo. */
+  addModel: (added: ActiveModel) => void;
   open: (conversationId: string) => Promise<void>;
   /**
    * Con `null` empieza una conversación. Devuelve su id, o `null` si no aceptó la
@@ -285,6 +287,17 @@ export const useChatStore = create<ChatState>((set, get) => {
       save(saveComparison(comparison));
     },
 
+    addModel: ({ baseUrl, apiKey, model, contextSize, price }) => {
+      const { connections, comparison } = get();
+      if (!connections.some((saved) => saved.baseUrl === baseUrl)) {
+        const connection = { baseUrl, apiKey, model, contextSize, price };
+        set({ connections: [...connections, connection] });
+        save(saveConnection({ ...connection, usedAt: 0 })); // Sin usar: detrás de las demás.
+      }
+      const others = comparison.models.filter((one) => one.baseUrl !== baseUrl || one.model !== model);
+      get().setComparison({ on: true, models: [...others, { baseUrl, model, contextSize, price }] });
+    },
+
     open: async (conversationId) => {
       if (get().turns[conversationId]) return;
       try {
@@ -346,7 +359,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       const last = lastTurn(conversationId);
       const old = last?.turn.answers.find(({ id }) => id === answerId);
       if (!last || !old || old.status === 'streaming') return;
-      const active = findModel(get(), old.model);
+      const active = findModel(get(), old);
       if (!active) {
         set({
           notice: `Ya no tienes ${shortModelName(old.model)} entre tus modelos. Añádelo para reintentar.`,
@@ -461,8 +474,11 @@ export function modelsToAsk(state: Models): ActiveModel[] {
   return state.comparison.on ? availableModels(state) : state.connections.slice(0, 1);
 }
 
-function findModel(state: Models, name: string): ActiveModel | undefined {
-  return availableModels(state).find(({ model }) => model === name);
+/** El modelo que dio una respuesta. El mismo nombre puede estar en dos proveedores. */
+function findModel(state: Models, { model, baseUrl }: Answer): ActiveModel | undefined {
+  return availableModels(state).find(
+    (one) => one.model === model && (baseUrl === null || one.baseUrl === baseUrl),
+  );
 }
 
 /** Lo que se enviaría con este texto, para calcular cuánto cuesta antes de hacerlo. */
@@ -484,10 +500,11 @@ export function composeSummary(turn: Turn, { contextSize }: Pick<ActiveModel, 'c
   return composeContext({ instructions: '', previous: [], question: summaryPrompt(turn), contextSize });
 }
 
-function newAnswer({ model, price }: ActiveModel, { report }: FittingContext): Answer {
+function newAnswer({ model, baseUrl, price }: ActiveModel, { report }: FittingContext): Answer {
   return {
     id: crypto.randomUUID(),
     model,
+    baseUrl,
     text: '',
     reasoning: '',
     status: 'streaming',

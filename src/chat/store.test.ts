@@ -390,3 +390,30 @@ test('recuerda qué se compara, y olvidar una clave quita sus modelos', async ()
   chat().forgetConnection(MODEL.baseUrl);
   expect(chat().comparison).toEqual({ on: false, models: [] });
 });
+
+test('el mismo modelo en dos proveedores: cada uno con su clave, y se reintenta en el suyo', async () => {
+  const other = { ...MODEL, baseUrl: 'https://otro.test/v1', apiKey: 'sk-otra' };
+  chat().addModel(other);
+  expect(chat().connections.map(({ apiKey }) => apiKey)).toEqual(['sk-demo', 'sk-otra']);
+  fetchMock.mockImplementation(async (url) =>
+    String(url).startsWith(other.baseUrl) ? new Response('{}', { status: 503 }) : reply('bien'),
+  );
+  const id = ask('hola');
+  await allSettled(id);
+  expect(answersOf(id).map(({ status }) => status)).toEqual(['done', 'failed']);
+
+  fetchMock.mockClear();
+  fetchMock.mockImplementation(async () => reply('ahora sí'));
+  chat().retryOne(id, answersOf(id)[1]!.id);
+  await allSettled(id);
+  expect(answersOf(id).map(({ text }) => text)).toEqual(['bien', 'ahora sí']);
+  const [url, init] = fetchMock.mock.calls[0]!;
+  expect(String(url)).toContain('otro.test');
+  expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sk-otra');
+
+  // Al volver a abrir, el activo sigue siendo el mismo.
+  await vi.waitFor(async () => {
+    await reopen();
+    expect(chat().connections.map(({ baseUrl }) => baseUrl)).toEqual([MODEL.baseUrl, other.baseUrl]);
+  });
+});
