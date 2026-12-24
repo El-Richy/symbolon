@@ -56,6 +56,14 @@ export function openSymbolonDb(): Promise<IDBPDatabase<SymbolonDb>> {
   return connection;
 }
 
+/**
+ * Pide al navegador que no borre estos datos por su cuenta. Safari lo hace tras una semana sin
+ * abrir la página, y otros cuando falta espacio. Puede negarse: por eso existe la copia.
+ */
+export function askToKeepData(): void {
+  void navigator.storage?.persist?.().catch(() => false);
+}
+
 /** Explica un fallo al guardar o leer. */
 export function describeStorageError(error: unknown): string {
   if (error instanceof DOMException && error.name === 'QuotaExceededError') {

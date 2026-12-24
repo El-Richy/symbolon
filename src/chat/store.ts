@@ -16,7 +16,7 @@ import {
   renameConversation,
   updateTurn,
 } from '../storage/conversations';
-import { describeStorageError } from '../storage/db';
+import { askToKeepData, describeStorageError } from '../storage/db';
 import { writeDraft } from '../storage/drafts';
 import { loadInstructions, saveInstructions } from '../storage/settings';
 
@@ -220,6 +220,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         notice: null,
       }));
       save(saveConnection({ ...active, usedAt: Date.now() }));
+      askToKeepData();
     },
 
     forgetConnection: (baseUrl) => {
