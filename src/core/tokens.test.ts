@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { estimateTokens } from './tokens';
+import { estimateTokens, messageTokens } from './tokens';
 
 // `real` es lo que dan los contadores de GPT-4, GPT-4o y Llama 3 (el mayor de los tres).
 test.each([
@@ -16,4 +16,16 @@ test.each([
 
 test('un texto vacío no ocupa nada', () => {
   expect(estimateTokens('')).toBe(0);
+});
+
+test('con mensajes cortos cubre lo que contó un proveedor real', () => {
+  // Nemotron 3.5 Super por OpenRouter, 24 dic 2026: contó 65 tokens de entrada.
+  const messages = [
+    'Hola',
+    '¡Hola! ¿En qué puedo ayudarte hoy?',
+    '¿Cómo vas? ¿preparado para la navidad? ¿sabes qué día es hoy?',
+  ];
+  const total = messages.reduce((sum, text) => sum + messageTokens(text), 0);
+  expect(total).toBeGreaterThanOrEqual(65);
+  expect(total).toBeLessThanOrEqual(65 * 1.5);
 });
