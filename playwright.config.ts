@@ -10,7 +10,11 @@ export default defineConfig({
     locale: 'es',
     trace: process.env.CI ? 'on-first-retry' : 'off',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+  ],
   webServer: [
     { command: 'npm run preview', url: 'http://127.0.0.1:8164' },
     { command: 'node e2e/fake-provider.ts', url: 'http://127.0.0.1:8165/health' },
