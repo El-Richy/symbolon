@@ -46,6 +46,18 @@ La primera vez, `npm run e2e` necesita el navegador: `npx playwright install chr
 
 Puertos, todos solo en `127.0.0.1`: 8110 (desarrollo), 8164 (sitio compilado, en las pruebas) y 8165 (proveedor falso).
 
+## Alojarla
+
+`npm run build` deja en `dist/` un sitio estático: vale cualquier servidor de archivos, sin Node ni base de datos. Tiene que abrirse por **HTTPS** o en `localhost`, porque los navegadores reservan para esos casos funciones que la app usa.
+
+Dale una dirección propia, no una carpeta junto a otras páginas: las que comparten dirección podrían leer las claves guardadas. Basta con otro puerto.
+
+Por ejemplo, para verla solo desde los equipos de tu red de Tailscale, en el puerto 8102:
+
+```bash
+sudo tailscale serve --bg --https=8102 /ruta/a/symbolon
+```
+
 ## Estructura
 
 ```
