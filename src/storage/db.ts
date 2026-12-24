@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { DEFAULT_CONTEXT_SIZE } from '../core/context';
+import type { Price } from '../core/cost';
 import type { Conversation } from '../core/conversation';
 import type { Turn } from '../core/turn';
 
@@ -8,7 +9,17 @@ export interface SavedConnection {
   apiKey: string;
   model: string;
   contextSize: number;
+  /** `null` si el proveedor no lo informa. */
+  price: Price | null;
   usedAt: number;
+}
+
+/** Un modelo que responde junto al activo. Usa la clave guardada de su proveedor, no una copia. */
+export type ComparedModel = Pick<SavedConnection, 'baseUrl' | 'model' | 'contextSize' | 'price'>;
+
+export interface Comparison {
+  on: boolean;
+  models: ComparedModel[];
 }
 
 export type SavedTurn = Turn & { conversationId: string; position: number };
@@ -19,7 +30,7 @@ interface SymbolonDb extends DBSchema {
   turns: { key: [conversationId: string, position: number]; value: SavedTurn };
   /** Una por URL: una clave guardada queda atada al proveedor al que pertenece. */
   connections: { key: string; value: SavedConnection };
-  settings: { key: 'instructions'; value: string };
+  settings: { key: 'instructions' | 'comparison'; value: string | Comparison };
 }
 
 let connection: Promise<IDBPDatabase<SymbolonDb>> | undefined;

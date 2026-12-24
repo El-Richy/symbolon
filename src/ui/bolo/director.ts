@@ -38,6 +38,7 @@ export class Director {
   private readonly motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly events = new AbortController();
   private answer: Answer | undefined;
+  private turnId: string | undefined;
   private place: Place = 'dock';
   /** Queda texto por leer debajo: Bolo se agacha para no taparlo. */
   private ducking = false;
@@ -75,8 +76,8 @@ export class Director {
     this.run();
   }
 
-  /** La última respuesta de la conversación, cada vez que cambia. */
-  follow(answer: Answer | undefined) {
+  /** La respuesta en la que hay que fijarse, cada vez que cambia. */
+  follow(answer: Answer | undefined, turnId: string | undefined) {
     if (answer && answer.id === this.answer?.id) {
       const news =
         answer.text.length + answer.reasoning.length - this.answer.text.length - this.answer.reasoning.length;
@@ -86,8 +87,11 @@ export class Director {
       }
     } else {
       this.working = 0;
-      this.due = answer?.status === 'streaming';
+      // Dentro de un turno, cambiar de respuesta es pasar a la que aún llega o a la elegida.
+      const sameTurn = turnId !== undefined && turnId === this.turnId;
+      this.due = sameTurn || answer?.status === 'streaming';
     }
+    this.turnId = turnId;
     this.answer = answer;
     this.run();
   }
@@ -161,6 +165,7 @@ export class Director {
 
     const strip = this.strip();
     if (strip && (this.due || (this.streaming && this.place !== 'answer'))) return this.goToAnswer(bolo);
+    if (!this.streaming) this.due = false; // Está en otra pestaña: no hay a dónde ir.
     if (strip && this.streaming) {
       const pose = workingPose(phase!, this.working);
       if (pose === 'join' && bolo.pose !== 'join') {

@@ -5,8 +5,15 @@ import { openSymbolonDb, type SavedTurn } from './db';
 
 const turnsOf = (conversationId: string) => IDBKeyRange.bound([conversationId], [conversationId, []]);
 
-function toTurn({ id, question, answers, chosenId }: SavedTurn): Turn {
-  return settleTurn({ id, question, answers, chosenId });
+/** Lo guardado antes de la 1.1 no tiene resumen ni precios. */
+function toTurn({ id, question, answers, chosenId, summary }: SavedTurn): Turn {
+  return settleTurn({
+    id,
+    question,
+    answers: answers.map((answer) => ({ ...answer, price: answer.price ?? null })),
+    chosenId,
+    summary: summary ?? null,
+  });
 }
 
 export async function listConversations(): Promise<Conversation[]> {

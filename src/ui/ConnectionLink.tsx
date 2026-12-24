@@ -1,17 +1,20 @@
 import type { ReactNode } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link } from 'react-router';
+import { useReturn } from './useReturn';
 
 interface Props {
+  to?: '/conexion' | '/comparar';
+  'aria-label'?: string;
   className?: string;
   title?: string;
   children: ReactNode;
 }
 
-/** Lleva a cambiar la conexión y recuerda desde dónde, para volver a la misma conversación. */
-export function ConnectionLink({ children, ...link }: Props) {
-  const { pathname } = useLocation();
+/** Lleva a cambiar la conexión o los modelos que se comparan, y recuerda desde dónde, para volver. */
+export function ConnectionLink({ to = '/conexion', children, ...link }: Props) {
+  const { here } = useReturn();
   return (
-    <Link to="/conexion" state={{ from: pathname }} {...link}>
+    <Link to={to} state={here} {...link}>
       {children}
     </Link>
   );

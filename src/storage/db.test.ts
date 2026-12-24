@@ -16,6 +16,6 @@ test('una base de la versión anterior se actualiza sin perder la clave', async 
   await old.put('connections', saved);
   old.close();
 
-  expect(await listConnections()).toEqual([{ ...saved, contextSize: 8_192 }]);
+  expect(await listConnections()).toEqual([{ ...saved, contextSize: 8_192, price: null }]);
   expect(await loadInstructions()).toBe('');
 });

@@ -1,0 +1,48 @@
+import { useDeferredValue } from 'react';
+import type { Answer, Turn } from '../core/turn';
+import { AnswerTools } from './AnswerTools';
+import { ConnectionLink } from './ConnectionLink';
+import { Markdown } from './Markdown';
+import { Strip } from './Strip';
+
+export interface AnswerProps {
+  conversationId: string;
+  turn: Turn;
+  answer: Answer;
+  /** Solo el último turno se puede reintentar o cambiar: los demás ya tienen conversación detrás. */
+  isLast: boolean;
+}
+
+export function AnswerView({ conversationId, turn, answer, isLast }: AnswerProps) {
+  // Si llegan palabras más deprisa de lo que se pueden dibujar, escribir en el cuadro va primero.
+  const text = useDeferredValue(answer.text);
+  const unseen = answer.context?.omitted.filter(({ reason }) => reason === 'no-space').length ?? 0;
+  return (
+    <section
+      aria-label={`Respuesta de ${answer.model}`}
+      aria-busy={answer.status === 'streaming'}
+      className="space-y-3"
+    >
+      <Strip answer={answer} chosen={answer.id === turn.chosenId} />
+      {unseen > 0 && (
+        <p className="text-sm text-muted">
+          {unseen === 1
+            ? 'Un turno anterior no cabía y el modelo no lo vio.'
+            : `${unseen} turnos anteriores no cabían y el modelo no los vio.`}
+        </p>
+      )}
+      {text && <Markdown text={text} />}
+      {answer.cutShort && (
+        <p className="text-sm text-muted">
+          El modelo llegó a su límite de longitud y dejó la respuesta a medias.
+        </p>
+      )}
+      {answer.status === 'failed' && (
+        <p role="alert" className="text-danger">
+          {answer.error} <ConnectionLink>Cambiar la conexión</ConnectionLink>
+        </p>
+      )}
+      <AnswerTools conversationId={conversationId} turn={turn} answer={answer} isLast={isLast} />
+    </section>
+  );
+}

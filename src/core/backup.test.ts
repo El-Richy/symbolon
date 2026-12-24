@@ -22,8 +22,10 @@ const conversation: FullConversation = {
           error: null,
           context: null,
           usage: null,
+          price: { input: 0.5, output: 1.5 },
         },
       ],
+      summary: null,
     },
   ],
 };
@@ -35,6 +37,14 @@ const backup = (change: (copy: FullConversation) => void) => {
 
 test('lo que se exporta se puede volver a leer igual', () => {
   expect(readBackup(writeBackup([conversation], new Date(0)))).toEqual([conversation]);
+});
+
+test('una copia de la 1.0, sin precios ni resumen, se sigue leyendo', () => {
+  const text = backup((copy) => {
+    Reflect.deleteProperty(copy.turns[0]!, 'summary');
+    Reflect.deleteProperty(copy.turns[0]!.answers[0]!, 'price');
+  });
+  expect(readBackup(text)[0]?.turns[0]).toMatchObject({ summary: null, answers: [{ price: null }] });
 });
 
 test('una respuesta que estaba llegando se lee como interrumpida', () => {
@@ -53,6 +63,7 @@ test.each([
   ['nulo', 'null'],
   ['una versión futura', writeBackup([], new Date(0)).replace('"version":1', '"version":2')],
   ['un id que no sirve en la dirección', backup((copy) => (copy.id = '../../x'))],
+  ['un precio imposible', backup((copy) => (copy.turns[0]!.answers[0]!.price = { input: -1, output: 1 }))],
   ['una respuesta elegida que no existe', backup((copy) => (copy.turns[0]!.chosenId = 'otra'))],
 ])('rechaza %s', (_name, text) => {
   expect(() => readBackup(text)).toThrow('no es una copia válida');

@@ -14,6 +14,8 @@ interface FakeModel {
   finishReason: string;
   /** Si está, el proveedor informa del tamaño de contexto y cuenta los tokens. */
   contextSize?: number;
+  /** Lo que cobra por token, como lo publica OpenRouter. */
+  pricing?: { prompt: string; completion: string };
   /** Lo que «piensa» antes de responder. */
   reasoning?: string;
 }
@@ -24,7 +26,12 @@ const MODELS: Record<string, FakeModel> = {
   demo: { delay: 15, finishReason: 'stop' },
   'demo-corto': { delay: 15, finishReason: 'length' },
   'demo-lento': { delay: 1_000, finishReason: 'stop' },
-  'demo-chico': { delay: 15, finishReason: 'stop', contextSize: 1_000 },
+  'demo-chico': {
+    delay: 15,
+    finishReason: 'stop',
+    contextSize: 1_000,
+    pricing: { prompt: '0.000001', completion: '0.000002' },
+  },
   'demo-piensa': { delay: 100, finishReason: 'stop', reasoning: REASONING },
 };
 
@@ -74,7 +81,11 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   }
   if (req.url === '/v1/models') {
     return sendJson(res, 200, {
-      data: Object.entries(MODELS).map(([id, { contextSize }]) => ({ id, context_length: contextSize })),
+      data: Object.entries(MODELS).map(([id, { contextSize, pricing }]) => ({
+        id,
+        context_length: contextSize,
+        pricing,
+      })),
     });
   }
   if (req.url === '/v1/chat/completions' && req.method === 'POST') {

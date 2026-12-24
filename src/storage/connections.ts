@@ -3,7 +3,9 @@ import { openSymbolonDb, type SavedConnection } from './db';
 /** Las conexiones guardadas, primero la última que se usó. */
 export async function listConnections(): Promise<SavedConnection[]> {
   const saved = await (await openSymbolonDb()).getAll('connections');
-  return saved.sort((a, b) => b.usedAt - a.usedAt);
+  return saved
+    .map((connection) => ({ ...connection, price: connection.price ?? null }))
+    .sort((a, b) => b.usedAt - a.usedAt);
 }
 
 export async function saveConnection(connection: SavedConnection): Promise<void> {

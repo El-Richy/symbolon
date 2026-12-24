@@ -1,4 +1,5 @@
 import type { ChatMessage } from '../core/context';
+import type { Price } from '../core/cost';
 import { ProviderError } from '../core/provider-error';
 import { parseSse } from '../core/sse';
 import type { Usage } from '../core/turn';
@@ -13,6 +14,8 @@ export interface Model {
   id: string;
   /** Tokens que admite, si el proveedor lo informa. */
   contextSize: number | null;
+  /** Lo que cobra, si el proveedor lo publica. Solo lo hace OpenRouter. */
+  price: Price | null;
 }
 
 export interface ChatRequest {
@@ -95,7 +98,9 @@ export async function listModels(connection: Connection, signal: AbortSignal): P
     const body = (await watchdog.guard(response.json())) as { data?: ListedModel[] } | null;
     return (body?.data ?? [])
       .flatMap((model) =>
-        typeof model.id === 'string' ? [{ id: model.id, contextSize: contextSizeOf(model) }] : [],
+        typeof model.id === 'string'
+          ? [{ id: model.id, contextSize: contextSizeOf(model), price: priceOf(model) }]
+          : [],
       )
       .sort((a, b) => a.id.localeCompare(b.id));
   } finally {
@@ -110,6 +115,7 @@ interface ListedModel {
   context_window?: unknown;
   max_context_length?: unknown;
   top_provider?: { context_length?: unknown } | null;
+  pricing?: { prompt?: unknown; completion?: unknown } | null;
 }
 
 function contextSizeOf(model: ListedModel): number | null {
@@ -121,6 +127,14 @@ function contextSizeOf(model: ListedModel): number | null {
     model.max_context_length,
   ].filter((size) => typeof size === 'number' && size > 0) as number[];
   return sizes.length > 0 ? Math.min(...sizes) : null;
+}
+
+/** OpenRouter da dólares por token, como texto. Un negativo significa que el precio varía. */
+function priceOf({ pricing }: ListedModel): Price | null {
+  const [input, output] = [pricing?.prompt, pricing?.completion].map((price) =>
+    typeof price === 'string' && price.trim() ? Number(price) * 1_000_000 : NaN,
+  ) as [number, number];
+  return input >= 0 && output >= 0 && Number.isFinite(input + output) ? { input, output } : null;
 }
 
 /** Lo que cambia según el proveedor. */

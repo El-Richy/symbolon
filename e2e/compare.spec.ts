@@ -1,0 +1,130 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { ask, connect } from './helpers.ts';
+
+/** Conecta el primer modelo y añade los demás a la comparación. */
+async function compare(page: Page, model: string, ...others: string[]) {
+  await connect(page, { model });
+  await page.getByRole('link', { name: 'Comparar modelos' }).click();
+  for (const other of others) {
+    await page.getByRole('button', { name: 'Cargar modelos' }).click();
+    await expect(page.getByText('5 modelos')).toBeVisible();
+    await page.getByLabel('Modelo', { exact: true }).fill(other);
+    await page.getByRole('button', { name: 'Añadir' }).click();
+    await expect(page.getByRole('button', { name: `Quitar ${other}` })).toBeVisible();
+  }
+  await page.getByRole('link', { name: 'Volver al chat' }).click();
+}
+
+const reply = (page: Page, model: string) =>
+  page.getByRole('region', { name: `Respuesta de ${model}`, exact: true });
+const done = (page: Page, model: string) => reply(page, model).getByRole('link', { name: 'rastro' });
+
+test('pregunta a tres a la vez, y si uno falla los otros siguen', async ({ page }) => {
+  await compare(page, 'demo', 'demo-chico', 'no-existe');
+  await page.getByLabel('Mensaje').fill('Hola');
+  await expect(
+    page.getByText(/3 modelos · se envían unos \d+ tokens · cuesta hasta US\$ .* sin contar 2/),
+  ).toBeVisible();
+  await page.getByLabel('Mensaje').press('Enter');
+
+  await expect(done(page, 'demo')).toBeVisible();
+  await expect(done(page, 'demo-chico')).toBeVisible();
+  await expect(reply(page, 'no-existe').getByRole('alert')).toBeVisible();
+  await reply(page, 'no-existe').getByRole('button', { name: 'Reintentar' }).click();
+  await expect(reply(page, 'no-existe').getByRole('alert')).toBeVisible();
+  await expect(done(page, 'demo')).toBeVisible();
+
+  await reply(page, 'demo-chico').getByRole('button', { name: 'Qué vio el modelo' }).click();
+  await expect(page.getByText(/Costo aproximado: US\$ 0,0004/)).toBeVisible();
+});
+
+test('se cancela una sin parar las demás', async ({ page }) => {
+  await compare(page, 'demo-lento', 'demo-piensa');
+  await ask(page, 'Hola');
+  await reply(page, 'demo-lento').getByRole('button', { name: 'Cancelar esta' }).click();
+  await expect(reply(page, 'demo-lento').getByText('Respuesta cancelada.')).toBeVisible();
+  await expect(done(page, 'demo-piensa')).toBeVisible();
+});
+
+test('la conversación sigue solo con la elegida', async ({ page }) => {
+  await compare(page, 'demo', 'demo-corto');
+  await ask(page, 'Hola');
+  await expect(done(page, 'demo')).toBeVisible();
+  // Cambiar el modelo desde aquí vuelve a esta conversación, no a una nueva.
+  await page.getByRole('link', { name: 'demo + 1' }).click();
+  await page.getByRole('link', { name: 'Cambiar' }).click();
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  await page.getByRole('link', { name: 'Volver al chat' }).click();
+  await reply(page, 'demo-corto').getByRole('button', { name: 'Seguir con esta' }).click();
+  await expect(reply(page, 'demo').getByRole('button', { name: 'Seguir con esta' })).toBeVisible();
+  await expect(reply(page, 'demo-corto').getByRole('button', { name: 'Seguir con esta' })).toBeHidden();
+
+  await page.getByRole('button', { name: 'Comparar modelos' }).click();
+  const requesting = page.waitForRequest('**/chat/completions');
+  await ask(page, '¿Y qué más?');
+  const { messages } = (await requesting).postDataJSON() as { messages: unknown[] };
+  expect(messages).toHaveLength(3);
+
+  // El turno anterior se recoge, y las otras respuestas siguen a mano. También al recargar.
+  await expect(done(page, 'demo')).toHaveCount(1);
+  await page.reload();
+  await expect(done(page, 'demo-corto')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Ver las 2 respuestas' }).click();
+  await expect(done(page, 'demo')).toHaveCount(2);
+});
+
+test('el resumen avisa antes y no dice de quién es cada respuesta', async ({ page }) => {
+  await compare(page, 'demo', 'demo-corto');
+  await ask(page, 'Hola');
+  await page.getByRole('button', { name: 'Resumir en qué coinciden' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('Es una llamada más.')).toBeVisible();
+  await expect(dialog.getByText(/unos \d+ tokens/)).toBeVisible();
+
+  const requesting = page.waitForRequest('**/chat/completions');
+  await dialog.getByRole('button', { name: 'Resumir' }).click();
+  const { messages } = (await requesting).postDataJSON() as { messages: { content: string }[] };
+  expect(JSON.stringify(messages)).not.toContain('demo');
+  const summary = page.getByRole('region', { name: 'Resumen' });
+  await expect(summary.getByText('A: demo · B: demo-corto')).toBeVisible();
+  await expect(summary.getByRole('link', { name: 'rastro' })).toBeInViewport();
+});
+
+test('en el teléfono van en pestañas, también con el teclado', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await compare(page, 'demo', 'demo-corto', 'demo-piensa');
+  await ask(page, 'Hola');
+  const tabs = page.getByRole('tab');
+  await expect(tabs).toHaveCount(3);
+  await expect(tabs.nth(2)).toContainText('lista');
+  await expect(done(page, 'demo')).toBeVisible();
+  await tabs.nth(0).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs.nth(1)).toBeFocused();
+  await expect(done(page, 'demo-corto')).toBeVisible();
+  await expect(done(page, 'demo')).toBeHidden();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`comparar es accesible en ${scheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    await compare(page, 'demo', 'demo-corto');
+    const violations = async () => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+    await ask(page, 'Hola');
+    await expect(done(page, 'demo-corto')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Resumir en qué coinciden' })).toBeVisible();
+    expect(await violations()).toEqual([]);
+    await page.getByRole('button', { name: 'Resumir en qué coinciden' }).click();
+    expect(await violations()).toEqual([]);
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 390, height: 800 });
+    await expect(page.getByRole('tab')).toHaveCount(2);
+    expect(await violations()).toEqual([]);
+    await page.getByRole('link', { name: /demo \+ 1/ }).click();
+    await expect(page.getByRole('heading', { name: 'Comparar modelos' })).toBeVisible();
+    expect(await violations()).toEqual([]);
+  });
+}

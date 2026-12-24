@@ -1,4 +1,5 @@
 import type { ContextReport } from './context';
+import type { Price } from './cost';
 
 export type AnswerStatus = 'streaming' | 'done' | 'cancelled' | 'failed';
 
@@ -24,15 +25,19 @@ export interface Answer {
   context: ContextReport | null;
   /** Tokens que contó el proveedor, si los dio. */
   usage: Usage | null;
+  /** Lo que cobraba el modelo al preguntarle, si se sabía. */
+  price: Price | null;
 }
 
-/** Una pregunta con sus respuestas. Hoy siempre hay una; al comparar modelos habrá varias. */
+/** Una pregunta con sus respuestas: una, o varias si se comparan modelos. */
 export interface Turn {
   id: string;
   question: string;
   answers: Answer[];
   /** La respuesta que continúa la conversación. */
   chosenId: string;
+  /** En qué coinciden y en qué no, si la persona lo pidió. No entra en la conversación. */
+  summary: Answer | null;
 }
 
 /** En qué va una respuesta. Mientras llega, distingue esperar, razonar y escribir. */
@@ -48,16 +53,25 @@ export function chosenAnswer(turn: Turn): Answer | undefined {
   return turn.answers.find((answer) => answer.id === turn.chosenId);
 }
 
+/** Todo lo que un turno pidió a un modelo. */
+export function requestsOf({ answers, summary }: Turn): Answer[] {
+  return summary ? [...answers, summary] : answers;
+}
+
+/** Cambia una respuesta, o el resumen, y deja igual todo lo demás. */
+export function updateRequest(turn: Turn, id: string, change: (answer: Answer) => Answer): Turn {
+  if (turn.summary?.id === id) return { ...turn, summary: change(turn.summary) };
+  if (!turn.answers.some((answer) => answer.id === id)) return turn;
+  return { ...turn, answers: turn.answers.map((answer) => (answer.id === id ? change(answer) : answer)) };
+}
+
 export function isBusy(turns: Turn[]): boolean {
-  return turns.some((turn) => turn.answers.some((answer) => answer.status === 'streaming'));
+  return turns.some((turn) => requestsOf(turn).some(({ status }) => status === 'streaming'));
 }
 
 /** Al abrir lo guardado, una respuesta que seguía llegando se quedó a medias: nadie la va a terminar. */
 export function settleTurn(turn: Turn): Turn {
-  return {
-    ...turn,
-    answers: turn.answers.map((answer) =>
-      answer.status === 'streaming' ? { ...answer, status: 'cancelled' } : answer,
-    ),
-  };
+  const settle = (answer: Answer): Answer =>
+    answer.status === 'streaming' ? { ...answer, status: 'cancelled' } : answer;
+  return { ...turn, answers: turn.answers.map(settle), summary: turn.summary && settle(turn.summary) };
 }

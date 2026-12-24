@@ -63,6 +63,21 @@ export function composeContext({ instructions, previous, question, contextSize }
 }
 
 /**
+ * Lo que ocupa cada turno, ya contado: al comparar se calcula el costo mientras se escribe, y
+ * contar otra vez una conversación larga lo frenaría. Un turno nunca se modifica, se reemplaza
+ * por otro, así que la cuenta sigue valiendo.
+ */
+const counted = new WeakMap<Turn, number>();
+
+function turnTokens(turn: Turn, answer: string): number {
+  const known = counted.get(turn);
+  if (known !== undefined) return known;
+  const tokens = messageTokens(turn.question) + messageTokens(answer);
+  counted.set(turn, tokens);
+  return tokens;
+}
+
+/**
  * Elige los turnos más recientes que caben. Siempre enteros, porque media respuesta
  * confunde; y seguidos, porque saltarse uno de en medio dejaría un hueco que nadie nota.
  */
@@ -78,7 +93,7 @@ function pickHistory(previous: Turn[], budget: number): Pick<ContextReport, 'his
       omitted.unshift({ turnId: turn.id, reason: 'no-answer' });
       continue;
     }
-    const tokens = messageTokens(turn.question) + messageTokens(answer.text);
+    const tokens: number = full ? 0 : turnTokens(turn, answer.text);
     full ||= tokens > left;
     if (full) {
       omitted.unshift({ turnId: turn.id, reason: 'no-space' });

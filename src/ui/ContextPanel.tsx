@@ -1,6 +1,7 @@
 import { useChatStore } from '../chat/store';
 import { messagesOf, sentTokens, type ChatMessage, type ContextReport } from '../core/context';
 import type { Answer, Turn } from '../core/turn';
+import { costOf, formatCost } from '../core/cost';
 import { formatCount } from '../core/format';
 
 interface Props {
@@ -24,7 +25,7 @@ const SPEAKERS: Record<ChatMessage['role'], string> = {
 
 /** Lo que se le mandó al modelo para esta respuesta, según el informe que se guardó con ella. */
 export function ContextPanel({ conversationId, turn, answer, report }: Props) {
-  const { usage } = answer;
+  const { usage, price } = answer;
   const turns = useChatStore((state) => state.turns[conversationId]) ?? [];
   const messages = messagesOf(report, turns, turn.question);
   const historyTokens = report.history.reduce((sum, { tokens }) => sum + tokens, 0);
@@ -63,6 +64,7 @@ export function ContextPanel({ conversationId, turn, answer, report }: Props) {
           ? `Enviado: ${formatCount(sent)} estimados; el proveedor contó ${formatCount(usage.input)}. ` +
             `Respuesta: ${formatCount(usage.output)}${reasoningNote(usage.reasoning, answer.reasoning)}.`
           : `Enviado: ${formatCount(sent)} estimados. El proveedor no dio la cuenta real.`}
+        {usage && price && ` Costo aproximado: ${formatCost(costOf(price, usage.input, usage.output))}.`}
       </p>
       {report.omitted.length > 0 && (
         <section>

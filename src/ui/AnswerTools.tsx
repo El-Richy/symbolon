@@ -1,22 +1,20 @@
 import { useId, useState } from 'react';
-import type { Answer, Turn } from '../core/turn';
+import { useChatStore } from '../chat/store';
+import type { AnswerProps } from './AnswerView';
 import { ContextPanel } from './ContextPanel';
-
-interface Props {
-  conversationId: string;
-  turn: Turn;
-  answer: Answer;
-  onRetry: (() => void) | null;
-}
 
 type Panel = 'context' | 'reasoning';
 
 /** Lo que se puede hacer con una respuesta. Los paneles se dibujan al abrirlos: pueden ser muy largos. */
-export function AnswerTools({ conversationId, turn, answer, onRetry }: Props) {
+export function AnswerTools({ conversationId, turn, answer, isLast }: AnswerProps) {
   const [open, setOpen] = useState<Panel | null>(null);
   const [copied, setCopied] = useState('');
   const panelId = useId();
+  const { retry, retryOne, cancel, choose } = useChatStore.getState();
   const finished = answer.status !== 'streaming';
+  const comparing = turn.answers.length > 1;
+  const canRetry = isLast && (answer.status === 'failed' || answer.status === 'cancelled');
+  const canChoose = isLast && comparing && finished && answer.text && answer.id !== turn.chosenId;
 
   const toggle = (panel: Panel) => ({
     type: 'button' as const,
@@ -39,8 +37,22 @@ export function AnswerTools({ conversationId, turn, answer, onRetry }: Props) {
   return (
     <>
       <div className="flex flex-wrap gap-2 empty:hidden">
-        {onRetry && (
-          <button type="button" className="chip" onClick={onRetry}>
+        {canChoose && (
+          <button type="button" className="chip chip-on" onClick={() => choose(conversationId, answer.id)}>
+            Seguir con esta
+          </button>
+        )}
+        {comparing && !finished && (
+          <button type="button" className="chip" onClick={() => cancel(answer.id)}>
+            Cancelar esta
+          </button>
+        )}
+        {canRetry && (
+          <button
+            type="button"
+            className="chip"
+            onClick={() => (comparing ? retryOne(conversationId, answer.id) : retry(conversationId))}
+          >
             Reintentar
           </button>
         )}

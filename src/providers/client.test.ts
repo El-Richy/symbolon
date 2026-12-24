@@ -194,8 +194,8 @@ test('usa el parámetro de longitud de cada proveedor', async () => {
 test('lista los modelos en orden e ignora lo que no entiende', async () => {
   fetchMock.mockResolvedValue(Response.json({ data: [{ id: 'zeta' }, {}, { id: 'alfa' }] }));
   expect(await listModels(REMOTE, new AbortController().signal)).toEqual([
-    { id: 'alfa', contextSize: null },
-    { id: 'zeta', contextSize: null },
+    { id: 'alfa', contextSize: null, price: null },
+    { id: 'zeta', contextSize: null, price: null },
   ]);
 });
 
@@ -247,5 +247,24 @@ test('entrega el razonamiento aparte, con cualquiera de sus nombres', async () =
     { type: 'reasoning', text: 'A ver' },
     { type: 'reasoning', text: '…' },
     { type: 'text', text: 'Hola' },
+  ]);
+});
+
+test('lee el precio de OpenRouter por millón de tokens, y no inventa el que falta', async () => {
+  const data = [
+    { id: 'a', pricing: { prompt: '0.0000005', completion: '0.0000015' } },
+    { id: 'b', pricing: { prompt: '0', completion: '0' } },
+    { id: 'c', pricing: { prompt: '-1', completion: '-1' } },
+    { id: 'd', pricing: { prompt: '' } },
+    { id: 'e' },
+  ];
+  fetchMock.mockResolvedValueOnce(Response.json({ data }));
+  const found = await listModels(REMOTE, new AbortController().signal);
+  expect(found.map(({ price }) => price)).toEqual([
+    { input: 0.5, output: 1.5 },
+    { input: 0, output: 0 },
+    null,
+    null,
+    null,
   ]);
 });

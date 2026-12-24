@@ -37,6 +37,13 @@ export const BackIcon = () => (
   </Icon>
 );
 
+export const CompareIcon = () => (
+  <Icon>
+    <rect x="3.5" y="5" width="7" height="14" rx="2" />
+    <rect x="13.5" y="5" width="7" height="14" rx="2" />
+  </Icon>
+);
+
 export const SendIcon = () => (
   <Icon>
     <path d="M12 19V5M6 11l6-6 6 6" />

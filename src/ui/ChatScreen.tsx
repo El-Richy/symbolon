@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
-import { useChatStore } from '../chat/store';
+import { availableModels, modelsToAsk, planCalls, useChatStore } from '../chat/store';
+import { estimateCost, formatCost, type PlannedCall } from '../core/cost';
+import { formatCount } from '../core/format';
 import { shortModelName } from '../core/model-name';
-import { isBusy, phaseOf, type Phase, type Turn } from '../core/turn';
+import { chosenAnswer, isBusy, phaseOf, requestsOf, type Phase, type Turn } from '../core/turn';
 import { useAppearance } from './appearance';
 import { Stage } from './bolo/Stage';
 import { Coin } from './Coin';
 import { Composer } from './Composer';
 import { ConnectionLink } from './ConnectionLink';
-import { MenuIcon, NewIcon } from './icons';
+import { CompareIcon, MenuIcon, NewIcon } from './icons';
 import { NotFound } from './NotFound';
 import { TurnView } from './TurnView';
 
@@ -26,13 +28,16 @@ const ANNOUNCEMENTS: Partial<Record<Phase, string>> = {
 export function ChatScreen() {
   const id = useParams().id ?? null;
   const navigate = useNavigate();
-  const model = useChatStore((state) => state.connections[0]?.model);
+  const connections = useChatStore((state) => state.connections);
+  const comparison = useChatStore((state) => state.comparison);
+  const instructions = useChatStore((state) => state.instructions);
+  const model = connections[0]?.model;
   const title = useChatStore(
     (state) => state.conversations.find((conversation) => conversation.id === id)?.title,
   );
   const saved = useChatStore((state) => (id === null ? NO_TURNS : state.turns[id]));
   const mascot = useAppearance((state) => state.mascot);
-  const { open, send, retry, cancel } = useChatStore.getState();
+  const { open, send, cancel, setComparison } = useChatStore.getState();
 
   const loaded = saved !== undefined;
   const exists = id === null || title !== undefined;
@@ -53,6 +58,13 @@ export function ChatScreen() {
     if (count > 0) flow.current?.scrollIntoView({ block: 'end' });
   }, [id, count]);
 
+  // El resumen sale debajo de las respuestas: sin esto, nadie lo vería empezar.
+  const summary = turns.at(-1)?.summary;
+  const summarizing = summary?.status === 'streaming' ? summary.id : null;
+  useEffect(() => {
+    if (summarizing !== null) flow.current?.scrollIntoView({ block: 'end' });
+  }, [summarizing]);
+
   // Hueco al final para que el cuadro de texto, que crece al escribir, no tape nada.
   useEffect(() => {
     if (!dock.current) return;
@@ -63,9 +75,12 @@ export function ChatScreen() {
     return () => observer.disconnect();
   }, [exists, connected]);
 
-  const retryLast = useCallback(() => {
-    if (id !== null) retry(id);
-  }, [id, retry]);
+  const busy = !loaded || isBusy(turns);
+  const models = useMemo(() => modelsToAsk({ connections, comparison }), [connections, comparison]);
+  const describe = useCallback(
+    (text: string) => describeComparison(planCalls(models, instructions, turns, text), models.length, text),
+    [models, instructions, turns],
+  );
 
   if (!exists) return <NotFound />;
   if (!connected) return <Navigate to="/conexion" replace />;
@@ -76,20 +91,32 @@ export function ChatScreen() {
     return conversationId !== null;
   };
 
-  const answers = turns.at(-1)?.answers ?? [];
-  const streaming = answers.filter(({ status }) => status === 'streaming');
-  const answer = answers.at(-1);
+  const last = turns.at(-1);
+  const chosen = last && chosenAnswer(last);
+  // Al comparar, la vista va a la elegida y, cuando termina, a las que aún llegan.
+  const answer =
+    chosen?.status === 'streaming'
+      ? chosen
+      : (last?.answers.find(({ status }) => status === 'streaming') ?? chosen);
+  const streaming = last ? requestsOf(last).filter(({ status }) => status === 'streaming') : [];
+  const comparing = models.length > 1;
+  const canCompare = availableModels({ connections, comparison }).length > 1;
 
   return (
     <main ref={main} className="chat" data-mascot={mascot || undefined}>
-      <Stage main={main} flow={flow} answer={answer} />
+      <Stage main={main} flow={flow} turn={last} answer={answer} />
       <header className="capsule absolute inset-x-3 top-3 z-20 mx-auto flex max-w-3xl items-center gap-1 md:pl-5">
         <Link to="/conversaciones" className="icon-button md:hidden" aria-label="Conversaciones">
           <MenuIcon />
         </Link>
         <h1 className="flex-1 truncate font-semibold max-md:sr-only">{title ?? 'Symbolon'}</h1>
-        <ConnectionLink className="model max-md:flex-1 md:max-w-1/2" title={`${model}. Cambiar de modelo`}>
-          {shortModelName(model)}
+        <ConnectionLink
+          to={comparing ? '/comparar' : '/conexion'}
+          className="model max-md:flex-1 md:max-w-1/2"
+          title={comparing ? 'Cambiar los modelos que se comparan' : `${model}. Cambiar de modelo`}
+        >
+          <span className="truncate">{shortModelName(model)}</span>
+          {comparing && <span className="shrink-0 whitespace-pre"> + {models.length - 1}</span>}
         </ConnectionLink>
         <Link to="/" className="icon-button md:hidden" aria-label="Nueva conversación">
           <NewIcon />
@@ -99,12 +126,7 @@ export function ChatScreen() {
         <div className="relative mx-auto max-w-3xl px-4.5 pt-20 pb-[calc(var(--dock,3.5rem)+5rem)]">
           {id !== null &&
             turns.map((turn, index) => (
-              <TurnView
-                key={turn.id}
-                conversationId={id}
-                turn={turn}
-                onRetry={index === count - 1 ? retryLast : null}
-              />
+              <TurnView key={turn.id} conversationId={id} turn={turn} isLast={index === count - 1} />
             ))}
           <div ref={flow} className="pointer-events-none absolute inset-0" aria-hidden="true" />
         </div>
@@ -122,11 +144,40 @@ export function ChatScreen() {
         <Composer
           key={id ?? 'new'}
           draftKey={id ?? 'new'}
-          busy={!loaded || isBusy(turns)}
+          busy={busy}
+          describe={comparing && !busy ? describe : undefined}
+          before={
+            canCompare ? (
+              <button
+                type="button"
+                className={`icon-button size-11 ${comparing ? 'chip-on' : ''}`}
+                aria-label="Comparar modelos"
+                aria-pressed={comparing}
+                onClick={() => setComparison({ ...comparison, on: !comparison.on })}
+              >
+                <CompareIcon />
+              </button>
+            ) : (
+              <ConnectionLink to="/comparar" className="icon-button size-11" aria-label="Comparar modelos">
+                <CompareIcon />
+              </ConnectionLink>
+            )
+          }
           onSend={handleSend}
           onCancel={streaming.length > 0 ? () => streaming.forEach((one) => cancel(one.id)) : undefined}
         />
       </div>
     </main>
   );
+}
+
+/** Lo que se va a gastar, antes de enviar. */
+function describeComparison(calls: PlannedCall[], models: number, text: string): string {
+  if (!text.trim()) return `Pregunta a ${models} modelos a la vez.`;
+  if (calls.length < models) return 'El mensaje no cabe en todos los modelos.';
+  const { tokens, max, unknown } = estimateCost(calls);
+  const sent = `${models} modelos · se envían unos ${formatCount(tokens)} tokens`;
+  if (unknown === models) return `${sent} · precio desconocido`;
+  const cost = max === 0 ? 'gratis' : `cuesta hasta ${formatCost(max)}`;
+  return `${sent} · ${cost}${unknown > 0 ? `, sin contar ${unknown} de precio desconocido` : ''}`;
 }

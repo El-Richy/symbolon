@@ -34,7 +34,13 @@ function openReply() {
   return (data: string) => controller.enqueue(new TextEncoder().encode(data));
 }
 
-const MODEL = { baseUrl: 'https://proveedor.test/v1', apiKey: 'sk-demo', model: 'demo', contextSize: 8_000 };
+const MODEL = {
+  baseUrl: 'https://proveedor.test/v1',
+  apiKey: 'sk-demo',
+  model: 'demo',
+  contextSize: 8_000,
+  price: null,
+};
 
 /** Simula cerrar y volver a abrir la app: memoria nueva, los mismos datos guardados. */
 async function reopen() {
@@ -272,4 +278,115 @@ test('guarda el razonamiento, pero no se lo reenvía al modelo', async () => {
     { role: 'assistant', content: 'Quito' },
     { role: 'user', content: 'Gracias' },
   ]);
+});
+
+/** Compara con dos modelos más del mismo proveedor. */
+const compare = (...models: string[]) =>
+  chat().setComparison({
+    on: true,
+    models: models.map((model) => ({ baseUrl: MODEL.baseUrl, model, contextSize: 8_000, price: null })),
+  });
+const answersOf = (id: string) => turnsOf(id).at(-1)!.answers;
+const allSettled = (id: string) =>
+  vi.waitFor(() => expect(answersOf(id).some(({ status }) => status === 'streaming')).toBe(false));
+/** Cada modelo contesta con su nombre, o falla si está en la lista. */
+const replyByModel = (...failing: string[]) =>
+  fetchMock.mockImplementation(async (_url, init) => {
+    const { model } = JSON.parse(String(init?.body));
+    return failing.includes(model) ? new Response('{}', { status: 503 }) : reply(`soy ${model}`);
+  });
+
+test('compara: una pregunta, una respuesta por modelo, y si uno falla los demás siguen', async () => {
+  compare('dos', 'tres');
+  replyByModel('dos');
+  const id = ask('hola');
+  await allSettled(id);
+  expect(answersOf(id).map(({ model, status, text }) => [model, status, text])).toEqual([
+    ['demo', 'done', 'soy demo'],
+    ['dos', 'failed', ''],
+    ['tres', 'done', 'soy tres'],
+  ]);
+  await vi.waitFor(async () =>
+    expect((await loadTurns(id))[0]?.answers.map(({ status }) => status)).toEqual(['done', 'failed', 'done']),
+  );
+});
+
+test('la conversación sigue solo con la respuesta elegida', async () => {
+  compare('dos');
+  replyByModel();
+  const id = ask('hola');
+  await allSettled(id);
+  chat().choose(id, answersOf(id)[1]!.id);
+  ask('¿seguro?', id);
+  await allSettled(id);
+  for (const [, init] of fetchMock.mock.calls.slice(-2)) {
+    expect(JSON.parse(String(init?.body)).messages).toEqual([
+      { role: 'user', content: 'hola' },
+      { role: 'assistant', content: 'soy dos' },
+      { role: 'user', content: '¿seguro?' },
+    ]);
+  }
+});
+
+test('si el modelo activo falla, la conversación sigue con otro que respondió', async () => {
+  compare('dos');
+  replyByModel('demo');
+  const id = ask('hola');
+  await allSettled(id);
+  expect(turnsOf(id)[0]?.chosenId).toBe(answersOf(id)[1]!.id);
+});
+
+test('cancelar o reintentar una respuesta no toca las otras', async () => {
+  compare('dos');
+  openReply();
+  const write = openReply();
+  const id = ask('hola');
+  const [first, second] = answersOf(id);
+  chat().cancel(first!.id);
+  await vi.waitFor(() => expect(answersOf(id)[0]?.status).toBe('cancelled'));
+  expect(answersOf(id)[1]?.status).toBe('streaming');
+
+  fetchMock.mockResolvedValueOnce(reply('ahora sí'));
+  chat().retryOne(id, first!.id);
+  await vi.waitFor(() => expect(answersOf(id)[0]).toMatchObject({ status: 'done', text: 'ahora sí' }));
+  expect(answersOf(id)[1]).toMatchObject({ id: second!.id, status: 'streaming' });
+  write(`${event('ya')}data: [DONE]\n\n`);
+  await vi.waitFor(() => expect(answersOf(id)[1]?.text).toBe('ya'));
+});
+
+test('si la pregunta no cabe en uno, no se envía a ninguno y dice en cuál', () => {
+  chat().setComparison({
+    on: true,
+    models: [{ baseUrl: MODEL.baseUrl, model: 'x/chico', contextSize: 1_000, price: null }],
+  });
+  expect(chat().send(null, 'abc'.repeat(2_000))).toBeNull();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(chat().notice).toContain('en chico caben');
+});
+
+test('el resumen es otra llamada, sin nombres, y no entra en la conversación', async () => {
+  compare('dos');
+  replyByModel();
+  const id = ask('hola');
+  await allSettled(id);
+  chat().summarize(id, chat().connections[0]!);
+  await vi.waitFor(() => expect(turnsOf(id)[0]?.summary?.status).toBe('done'));
+  const [message] = sentMessages();
+  expect(message.content).toContain('soy dos');
+  expect(message.content).not.toContain('modelo dos');
+
+  ask('sigue', id);
+  await allSettled(id);
+  expect(sentMessages()).toHaveLength(3);
+  await vi.waitFor(async () => expect((await loadTurns(id))[0]?.summary?.text).toBe('soy demo'));
+});
+
+test('recuerda qué se compara, y olvidar una clave quita sus modelos', async () => {
+  compare('dos');
+  await vi.waitFor(async () => {
+    await reopen();
+    expect(chat().comparison).toMatchObject({ on: true, models: [{ model: 'dos' }] });
+  });
+  chat().forgetConnection(MODEL.baseUrl);
+  expect(chat().comparison).toEqual({ on: false, models: [] });
 });

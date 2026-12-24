@@ -24,6 +24,11 @@ export function Coin({ className = '', state = 'joined' }: Props) {
           />
         </g>
       )}
+      {state === 'apart' && (
+        <g className="coin-gap">
+          <MissingHalf />
+        </g>
+      )}
       <g className="coin-theirs">
         <Half side="theirs" />
         <Sprig />

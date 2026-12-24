@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import type { Answer } from '../../core/turn';
+import type { Answer, Turn } from '../../core/turn';
 import { useAppearance } from '../appearance';
 import { BoloFigure } from './BoloFigure';
 import { Director } from './director';
@@ -8,12 +8,13 @@ import { Director } from './director';
 interface Props {
   main: RefObject<HTMLElement | null>;
   flow: RefObject<HTMLElement | null>;
-  /** La última respuesta de la conversación. */
+  /** El último turno, y la respuesta en la que hay que fijarse. */
+  turn: Turn | undefined;
   answer: Answer | undefined;
 }
 
 /** La luz de fondo y Bolo. Solo adorna: sin esto, la app dice lo mismo. */
-export function Stage({ main, flow, answer }: Props) {
+export function Stage({ main, flow, turn, answer }: Props) {
   const mascot = useAppearance((state) => state.mascot);
   // Bolo cambia de capa al moverse. Vive en un nodo propio para que React no lo eche en falta.
   const [figure] = useState(() => {
@@ -43,7 +44,8 @@ export function Stage({ main, flow, answer }: Props) {
     };
   }, [main, flow, figure, mascot]);
 
-  useEffect(() => director.current?.follow(answer), [answer, mascot]);
+  const turnId = turn?.id;
+  useEffect(() => director.current?.follow(answer, turnId), [answer, turnId, mascot]);
 
   return (
     <>

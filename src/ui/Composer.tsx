@@ -1,4 +1,11 @@
-import { useState, type KeyboardEvent, type MouseEvent } from 'react';
+import {
+  useDeferredValue,
+  useMemo,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { composerKeyAction } from '../core/composer-key';
 import { readDraft, writeDraft } from '../storage/drafts';
 import { SendIcon, StopIcon } from './icons';
@@ -11,14 +18,22 @@ interface Props {
   busy: boolean;
   /** Mientras llega una respuesta, el botón de enviar sirve para cancelarla. */
   onCancel?: (() => void) | undefined;
+  /** Lo que va delante del cuadro. */
+  before?: ReactNode;
+  /** Qué costaría enviar este texto. */
+  describe?: ((text: string) => string) | undefined;
 }
 
 /** En un teléfono, el foco abre el teclado y tapa la respuesta. */
 const isTouch = () => window.matchMedia?.('(pointer: coarse)').matches ?? false;
 
 /** Al cambiar de conversación hay que montar otro (con `key`), para que lea su borrador. */
-export function Composer({ draftKey, busy, onSend, onCancel }: Props) {
+export function Composer({ draftKey, busy, onSend, onCancel, before, describe }: Props) {
   const [text, setText] = useState(() => readDraft(draftKey));
+
+  // Calcularlo recorre la conversación entera: que no frene al escribir.
+  const settledText = useDeferredValue(text);
+  const cost = useMemo(() => describe?.(settledText), [describe, settledText]);
 
   const change = (value: string) => {
     setText(value);
@@ -55,6 +70,7 @@ export function Composer({ draftKey, busy, onSend, onCancel }: Props) {
         send();
       }}
     >
+      {before}
       <textarea
         aria-label="Mensaje"
         className="max-h-48 min-h-11 flex-1 resize-none field-sizing-content bg-transparent px-3 py-2.5 outline-none placeholder:text-muted"
@@ -75,6 +91,7 @@ export function Composer({ draftKey, busy, onSend, onCancel }: Props) {
           <SendIcon />
         </button>
       )}
+      {cost && <p className="basis-full px-3 pb-1.5 text-sm text-muted">{cost}</p>}
     </form>
   );
 }

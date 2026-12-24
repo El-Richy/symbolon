@@ -23,6 +23,7 @@ const turn = (question: string, status: 'streaming' | 'done' = 'done'): Turn => 
   id: question,
   question,
   chosenId: 'a',
+  summary: null,
   answers: [
     {
       id: 'a',
@@ -34,6 +35,7 @@ const turn = (question: string, status: 'streaming' | 'done' = 'done'): Turn => 
       error: null,
       context: null,
       usage: null,
+      price: null,
     },
   ],
 });

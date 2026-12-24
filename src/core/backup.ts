@@ -1,5 +1,6 @@
 import type { ContextReport } from './context';
 import { MAX_TITLE, type Conversation } from './conversation';
+import type { Price } from './cost';
 import { settleTurn, type Answer, type Turn, type Usage } from './turn';
 
 const FORMAT = 'symbolon-backup';
@@ -50,7 +51,8 @@ function readTurn(value: unknown): Turn {
   const answers = list(source.answers).map(readAnswer);
   const chosenId = id(source.chosenId);
   if (!answers.some((answer) => answer.id === chosenId)) throw new Error('la respuesta elegida no existe');
-  return settleTurn({ id: id(source.id), question: string(source.question), answers, chosenId });
+  const summary = source.summary == null ? null : readAnswer(source.summary);
+  return settleTurn({ id: id(source.id), question: string(source.question), answers, chosenId, summary });
 }
 
 const STATUSES: Answer['status'][] = ['streaming', 'done', 'cancelled', 'failed'];
@@ -69,6 +71,7 @@ function readAnswer(value: unknown): Answer {
     error: source.error === null ? null : string(source.error),
     context: source.context == null ? null : readContext(source.context),
     usage: source.usage == null ? null : readUsage(source.usage),
+    price: source.price == null ? null : readPrice(source.price),
   };
 }
 
@@ -100,6 +103,11 @@ function readUsage(value: unknown): Usage {
   };
 }
 
+function readPrice(value: unknown): Price {
+  const source = record(value);
+  return { input: amount(source.input), output: amount(source.output) };
+}
+
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null) throw new Error('se esperaba un objeto');
   return value as Record<string, unknown>;
@@ -124,6 +132,11 @@ function id(value: unknown): string {
 function count(value: unknown): number {
   if (!Number.isSafeInteger(value) || (value as number) < 0) throw new Error('se esperaba una cantidad');
   return value as number;
+}
+
+function amount(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error('precio no válido');
+  return value;
 }
 
 function time(value: unknown): number {

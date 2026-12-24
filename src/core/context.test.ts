@@ -12,12 +12,14 @@ const answer = (id: string, text: string): Answer => ({
   error: null,
   context: null,
   usage: null,
+  price: null,
 });
 const turn = (id: string, question: string, text: string): Turn => ({
   id,
   question,
   answers: [answer(`${id}-a`, text)],
   chosenId: `${id}-a`,
+  summary: null,
 });
 
 /** Un turno que ocupa unos `tokens` tokens. */
@@ -85,7 +87,12 @@ test('las instrucciones llegan siempre, aunque el historial se recorte', () => {
 });
 
 test('solo la respuesta elegida entra en el historial', () => {
-  const compared: Turn = { ...FACT, answers: [answer('a', 'Lima'), answer('b', 'Quito')], chosenId: 'b' };
+  const compared: Turn = {
+    ...FACT,
+    answers: [answer('a', 'Lima'), answer('b', 'Quito')],
+    chosenId: 'b',
+    summary: null,
+  };
   expect(compose({ previous: [compared] }).messages.map(({ content }) => content)).toEqual([
     FACT.question,
     'Quito',

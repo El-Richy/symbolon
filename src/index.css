@@ -87,6 +87,10 @@
   .chip {
     @apply inline-flex min-h-11 items-center rounded-full bg-surface px-4 text-[0.9375rem] hover:bg-raised aria-expanded:bg-raised;
   }
+  :is(.chip, .icon-button).chip-on,
+  .chip[aria-selected='true'] {
+    @apply bg-mine text-on-mine;
+  }
   .panel {
     @apply rounded-3xl bg-surface p-5 text-sm;
   }
@@ -147,18 +151,30 @@
    * Lo que queda fuera de la vista no se dibuja: se nota en conversaciones largas. Los últimos
    * sí, para saber su altura exacta al bajar hasta el final.
    */
-  .turn:nth-last-of-type(n + 5) {
+  .turn:nth-last-of-type(n + 5):not(:has(.comparison)) {
     content-visibility: auto;
     contain-intrinsic-size: auto 30rem;
   }
   .turn:last-of-type {
     min-height: calc(100cqh - 10rem - var(--dock, 3.5rem));
   }
+  /* Más ancha que el texto, para que quepan las columnas. Se mide contra la zona del chat. */
+  .comparison {
+    --width: min(100cqw - 1.5rem, 74rem);
+    width: var(--width);
+    margin-inline: calc(50% - var(--width) / 2);
+  }
+  .answer-card {
+    @apply min-w-0 rounded-3xl p-4 ring-1 ring-line ring-inset;
+  }
+  .answer-card[data-chosen] {
+    @apply ring-2 ring-accent/70;
+  }
   .hello {
     @apply pointer-events-none absolute inset-x-6 top-16 bottom-48 grid place-content-center justify-items-center gap-5 text-center;
   }
   .composer {
-    @apply flex items-end gap-1 rounded-[1.875rem] bg-surface p-1.5 ring-[1.5px] ring-line transition-shadow duration-300 focus-within:ring-accent/70;
+    @apply flex flex-wrap items-end gap-1 rounded-[1.875rem] bg-surface p-1.5 ring-[1.5px] ring-line transition-shadow duration-300 focus-within:ring-accent/70;
   }
   .send {
     @apply grid size-11 shrink-0 place-items-center rounded-full bg-accent text-on-accent disabled:cursor-default disabled:bg-raised disabled:text-muted;
@@ -246,6 +262,13 @@
   }
   .coin-apart .coin-theirs {
     translate: 27px 0;
+  }
+  /* Mientras Bolo está en otra respuesta, queda su hueco. */
+  .coin-gap {
+    opacity: 0;
+  }
+  [data-mascot] .strip:is([data-phase='waiting'], [data-phase='reasoning']):not([data-bolo]) .coin-gap {
+    opacity: 1;
   }
   .coin-broken .coin-theirs {
     translate: 34px 0;
