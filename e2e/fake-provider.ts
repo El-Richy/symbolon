@@ -14,13 +14,18 @@ interface FakeModel {
   finishReason: string;
   /** Si está, el proveedor informa del tamaño de contexto y cuenta los tokens. */
   contextSize?: number;
+  /** Lo que «piensa» antes de responder. */
+  reasoning?: string;
 }
+
+const REASONING = 'La persona saluda. Le contesto con otro saludo.';
 
 const MODELS: Record<string, FakeModel> = {
   demo: { delay: 15, finishReason: 'stop' },
   'demo-corto': { delay: 15, finishReason: 'length' },
   'demo-lento': { delay: 1_000, finishReason: 'stop' },
   'demo-chico': { delay: 15, finishReason: 'stop', contextSize: 1_000 },
+  'demo-piensa': { delay: 100, finishReason: 'stop', reasoning: REASONING },
 };
 
 const cors = {
@@ -33,9 +38,17 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown) {
   res.end(JSON.stringify(body));
 }
 
-async function streamReply(res: http.ServerResponse, { delay, finishReason, contextSize }: FakeModel) {
+async function streamReply(
+  res: http.ServerResponse,
+  { delay, finishReason, contextSize, reasoning }: FakeModel,
+) {
   const send = (choice: object) => res.write(`data: ${JSON.stringify({ choices: [choice] })}\n\n`);
   res.writeHead(200, { ...cors, 'content-type': 'text/event-stream' });
+  for (const word of reasoning?.match(/\S+\s*/g) ?? []) {
+    if (res.destroyed) return;
+    send({ delta: { reasoning: word } });
+    await sleep(delay);
+  }
   for (const word of REPLY.match(/\S+\s*/g) ?? []) {
     if (res.destroyed) return;
     send({ delta: { content: word } });

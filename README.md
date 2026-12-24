@@ -18,6 +18,8 @@ Un modelo no recuerda nada: en cada mensaje hay que volver a mandarle la convers
 
 Si algún turno se queda fuera, lo dice junto a la respuesta. En **Qué vio el modelo** están el reparto, lo que se omitió y el texto enviado.
 
+Algunos modelos razonan antes de responder. Si el proveedor entrega ese texto, está en **Razonamiento**, encima de la respuesta. Se guarda con ella, pero no se le reenvía al modelo.
+
 Los tokens son una **estimación**, porque cada modelo cuenta a su manera. Tira a contar de más: en español, alrededor de un 30 %. Si el proveedor da la cuenta real, aparece al lado.
 
 ## Dónde quedan tus datos

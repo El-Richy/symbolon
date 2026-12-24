@@ -140,7 +140,9 @@ export const useChatStore = create<ChatState>((set, get) => {
           updateAnswer(conversationId, answerId, () => ({ status: 'done', cutShort, usage }));
           continue;
         }
-        updateAnswer(conversationId, answerId, ({ text }) => ({ text: text + event.text }));
+        updateAnswer(conversationId, answerId, ({ text, reasoning }) =>
+          event.type === 'text' ? { text: text + event.text } : { reasoning: reasoning + event.text },
+        );
         if (Date.now() - savedAt >= PARTIAL_SAVE_MS) {
           savedAt = Date.now();
           saveTurn(conversationId, position);
@@ -342,6 +344,7 @@ function newAnswer(model: string, { report }: FittingContext): Answer {
     id: crypto.randomUUID(),
     model,
     text: '',
+    reasoning: '',
     status: 'streaming',
     cutShort: false,
     error: null,

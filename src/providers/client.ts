@@ -23,7 +23,9 @@ export interface ChatRequest {
 }
 
 export type StreamEvent =
-  { type: 'text'; text: string } | { type: 'end'; cutShort: boolean; usage: Usage | null };
+  | { type: 'text'; text: string }
+  | { type: 'reasoning'; text: string }
+  | { type: 'end'; cutShort: boolean; usage: Usage | null };
 
 /** Un modelo local puede tardar minutos en leer la pregunta antes de la primera palabra. */
 function timeLimits(baseUrl: string) {
@@ -71,6 +73,7 @@ export async function* streamChat(
           continue;
         }
         const event = readEvent(data);
+        if (event.reasoning) yield { type: 'reasoning', text: event.reasoning };
         if (event.text) yield { type: 'text', text: event.text };
         finishReason = event.finishReason ?? finishReason;
         usage = event.usage ?? usage; // Suele llegar en un último evento, sin texto.
@@ -162,13 +165,14 @@ async function request(
 
 interface ReadEvent {
   text: string;
+  reasoning: string;
   finishReason: string | null;
   usage: Usage | null;
 }
 
 function readEvent(data: string): ReadEvent {
   let event: {
-    choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[];
+    choices?: { delta?: Record<string, unknown> | null; finish_reason?: string | null }[];
     error?: { code?: unknown };
     usage?: {
       prompt_tokens?: unknown;
@@ -179,7 +183,7 @@ function readEvent(data: string): ReadEvent {
   try {
     event = JSON.parse(data);
   } catch {
-    return { text: '', finishReason: null, usage: null }; // Un evento mal formado no debe cortar el resto.
+    return { text: '', reasoning: '', finishReason: null, usage: null }; // Un evento mal formado no debe cortar el resto.
   }
   if (event.error) {
     // Un error a mitad de la respuesta llega dentro del stream, con la conexión en 200.
@@ -188,15 +192,21 @@ function readEvent(data: string): ReadEvent {
   const choice = event.choices?.[0];
   const input = event.usage?.prompt_tokens;
   const output = event.usage?.completion_tokens;
-  const reasoning = event.usage?.completion_tokens_details?.reasoning_tokens;
+  const reasoningTokens = event.usage?.completion_tokens_details?.reasoning_tokens;
   return {
-    text: choice?.delta?.content ?? '',
+    text: textOf(choice?.delta?.content),
+    // No está en el estándar: OpenRouter lo llama de una forma y DeepSeek o llama.cpp, de otra.
+    reasoning: textOf(choice?.delta?.reasoning) || textOf(choice?.delta?.reasoning_content),
     finishReason: choice?.finish_reason ?? null,
     usage:
       typeof input === 'number' && typeof output === 'number'
-        ? { input, output, reasoning: typeof reasoning === 'number' ? reasoning : null }
+        ? { input, output, reasoning: typeof reasoningTokens === 'number' ? reasoningTokens : null }
         : null,
   };
+}
+
+function textOf(value: unknown): string {
+  return typeof value === 'string' ? value : '';
 }
 
 /**

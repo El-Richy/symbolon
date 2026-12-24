@@ -2,6 +2,7 @@ import { memo } from 'react';
 import type { Answer, Turn } from '../core/turn';
 import { ConnectionLink } from './ConnectionLink';
 import { ContextPanel } from './ContextPanel';
+import { Disclosure } from './Disclosure';
 import { Markdown } from './Markdown';
 
 interface Props {
@@ -46,8 +47,17 @@ function AnswerView({ conversationId, turn, answer, onRetry, onCancel }: Props &
             : `${unseen} turnos anteriores no cabían y el modelo no los vio.`}
         </p>
       )}
+      {answer.reasoning && (
+        <Disclosure label="Razonamiento">
+          <p className="mt-2 border-l-2 border-line pl-3 wrap-anywhere whitespace-pre-wrap text-muted">
+            {answer.reasoning}
+          </p>
+        </Disclosure>
+      )}
       {answer.text && <Markdown text={answer.text} />}
-      {streaming && !answer.text && <p className="text-muted">Esperando la respuesta…</p>}
+      {streaming && !answer.text && (
+        <p className="text-muted">{answer.reasoning ? 'Razonando…' : 'Esperando la respuesta…'}</p>
+      )}
       {answer.cutShort && (
         <p className="text-sm text-muted">
           El modelo llegó a su límite de longitud y dejó la respuesta a medias.
@@ -70,12 +80,7 @@ function AnswerView({ conversationId, turn, answer, onRetry, onCancel }: Props &
         </button>
       )}
       {answer.context && (
-        <ContextPanel
-          conversationId={conversationId}
-          turn={turn}
-          report={answer.context}
-          usage={answer.usage}
-        />
+        <ContextPanel conversationId={conversationId} turn={turn} answer={answer} report={answer.context} />
       )}
     </section>
   );

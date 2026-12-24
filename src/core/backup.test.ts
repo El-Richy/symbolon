@@ -16,6 +16,7 @@ const conversation: FullConversation = {
           id: 'a1',
           model: 'demo',
           text: 'Quito',
+          reasoning: '',
           status: 'done',
           cutShort: false,
           error: null,
@@ -68,7 +69,11 @@ const context = {
 
 test('conserva lo que vio el modelo y los tokens que contó el proveedor', () => {
   const text = backup((copy) =>
-    Object.assign(copy.turns[0]!.answers[0]!, { context, usage: { input: 9, output: 5, reasoning: 4 } }),
+    Object.assign(copy.turns[0]!.answers[0]!, {
+      context,
+      reasoning: 'mmm',
+      usage: { input: 9, output: 5, reasoning: 4 },
+    }),
   );
   expect(readBackup(text)[0]?.turns[0]?.answers[0]).toMatchObject({
     context,
@@ -78,7 +83,11 @@ test('conserva lo que vio el modelo y los tokens que contó el proveedor', () =>
 
 test('lee una copia hecha antes de que se guardara el contexto', () => {
   const text = backup((copy) =>
-    Object.assign(copy.turns[0]!.answers[0]!, { context: undefined, usage: undefined }),
+    Object.assign(copy.turns[0]!.answers[0]!, {
+      context: undefined,
+      usage: undefined,
+      reasoning: undefined,
+    }),
   );
   expect(readBackup(text)).toEqual([conversation]);
 });

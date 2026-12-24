@@ -24,7 +24,17 @@ const turn = (question: string, status: 'streaming' | 'done' = 'done'): Turn => 
   question,
   chosenId: 'a',
   answers: [
-    { id: 'a', model: 'demo', text: 'ok', status, cutShort: false, error: null, context: null, usage: null },
+    {
+      id: 'a',
+      model: 'demo',
+      text: 'ok',
+      reasoning: '',
+      status,
+      cutShort: false,
+      error: null,
+      context: null,
+      usage: null,
+    },
   ],
 });
 const questions = async (id: string) => (await loadTurns(id)).map(({ question }) => question);

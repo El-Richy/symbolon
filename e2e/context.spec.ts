@@ -6,7 +6,7 @@ async function connectSmall(page: Page) {
   await connect(page);
   await page.getByRole('link', { name: 'demo', exact: true }).click();
   await page.getByRole('button', { name: 'Cargar modelos' }).click();
-  await expect(page.getByText('4 modelos')).toBeVisible();
+  await expect(page.getByText('5 modelos')).toBeVisible();
   await page.getByLabel('Modelo', { exact: true }).fill('demo-chico');
   await expect(page.getByLabel('Tamaño de contexto')).toHaveValue('1000');
   await page.getByRole('button', { name: 'Empezar' }).click();
@@ -36,7 +36,9 @@ test('avisa de lo que no cabe y enseña justo lo que se envió', async ({ page }
   await page.reload();
   await page.getByText('Qué vio el modelo').last().click();
   await expect(page.getByText('el proveedor contó 321')).toBeVisible();
-  await expect(page.getByText('Respuesta: 60, de ellos 40 de razonamiento')).toBeVisible();
+  await expect(
+    page.getByText('Respuesta: 60, de ellos 40 de razonamiento (el texto no está disponible)'),
+  ).toBeVisible();
   await expect(page.getByText('No cabía: Primera')).toBeVisible();
   expect(messages[0]?.content).toBe('Responde en verso.');
   expect(messages.map(({ content }) => content).join()).not.toContain('Primera');

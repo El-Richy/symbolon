@@ -63,6 +63,7 @@ function readAnswer(value: unknown): Answer {
     id: id(source.id),
     model: string(source.model),
     text: string(source.text),
+    reasoning: source.reasoning == null ? '' : string(source.reasoning),
     status,
     cutShort: source.cutShort === true,
     error: source.error === null ? null : string(source.error),

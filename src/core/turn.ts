@@ -14,6 +14,8 @@ export interface Answer {
   id: string;
   model: string;
   text: string;
+  /** Lo que el modelo pensó antes de responder, si el proveedor lo entrega. No se le reenvía. */
+  reasoning: string;
   status: AnswerStatus;
   /** El modelo llegó a su tope de longitud y dejó la respuesta a medias. */
   cutShort: boolean;

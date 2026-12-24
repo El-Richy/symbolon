@@ -27,3 +27,4 @@ Para cada decisión: qué opciones había, cuál elegí, por qué, y qué cambia
 - **Los tokens se estiman, tirando a contar de más.** _Por qué:_ pendiente.
 - **El panel enseña el informe guardado con la respuesta, no un cálculo nuevo.** _Por qué:_ pendiente.
 - **Si el mensaje no cabe, no se envía ni se recorta.** _Por qué:_ pendiente.
+- **El razonamiento se enseña y se guarda, pero no se reenvía al modelo.** _Por qué:_ pendiente.

@@ -6,6 +6,7 @@ const answer = (id: string, text: string): Answer => ({
   id,
   model: 'demo',
   text,
+  reasoning: '',
   status: 'done',
   cutShort: false,
   error: null,

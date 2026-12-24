@@ -1,31 +1,29 @@
-import { useState } from 'react';
 import { useChatStore } from '../chat/store';
 import { messagesOf, sentTokens, type ChatMessage, type ContextReport } from '../core/context';
-import type { Turn, Usage } from '../core/turn';
+import type { Answer, Turn } from '../core/turn';
+import { Disclosure } from './Disclosure';
 import { formatCount } from '../core/format';
 
 interface Props {
   conversationId: string;
   turn: Turn;
+  answer: Answer;
   report: ContextReport;
-  usage: Usage | null;
 }
 
 /** Lo que se le mandó al modelo para esta respuesta, según el informe que se guardó con ella. */
 export function ContextPanel(props: Props) {
-  // El contenido se dibuja solo al abrir: puede ser la conversación entera, en cada respuesta.
-  const [open, setOpen] = useState(false);
   return (
-    <details className="text-sm" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="w-fit cursor-pointer text-muted">Qué vio el modelo</summary>
-      {open && <ContextDetails {...props} />}
-    </details>
+    <Disclosure label="Qué vio el modelo">
+      <ContextDetails {...props} />
+    </Disclosure>
   );
 }
 
 /** Sin esta nota, una respuesta corta con cientos de tokens parece un error. */
-function reasoningNote({ reasoning }: Usage): string {
-  return reasoning ? `, de ellos ${formatCount(reasoning)} de razonamiento, que aquí no se muestra` : '';
+function reasoningNote(tokens: number | null, text: string): string {
+  if (!tokens) return '';
+  return `, de ellos ${formatCount(tokens)} de razonamiento${text ? '' : ' (el texto no está disponible)'}`;
 }
 
 const SPEAKERS: Record<ChatMessage['role'], string> = {
@@ -34,7 +32,8 @@ const SPEAKERS: Record<ChatMessage['role'], string> = {
   assistant: 'Modelo',
 };
 
-function ContextDetails({ conversationId, turn, report, usage }: Props) {
+function ContextDetails({ conversationId, turn, answer, report }: Props) {
+  const { usage } = answer;
   const turns = useChatStore((state) => state.turns[conversationId]) ?? [];
   const messages = messagesOf(report, turns, turn.question);
   const historyTokens = report.history.reduce((sum, { tokens }) => sum + tokens, 0);
@@ -71,7 +70,7 @@ function ContextDetails({ conversationId, turn, report, usage }: Props) {
       <p>
         {usage
           ? `Enviado: ${formatCount(sent)} estimados; el proveedor contó ${formatCount(usage.input)}. ` +
-            `Respuesta: ${formatCount(usage.output)}${reasoningNote(usage)}.`
+            `Respuesta: ${formatCount(usage.output)}${reasoningNote(usage.reasoning, answer.reasoning)}.`
           : `Enviado: ${formatCount(sent)} estimados. El proveedor no dio la cuenta real.`}
       </p>
       {report.omitted.length > 0 && (

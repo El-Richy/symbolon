@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ask, connect } from './helpers.ts';
+import { ask, connect, replyEnd } from './helpers.ts';
 
 test('conecta, carga modelos y chatea sin errores ni conexiones ajenas', async ({ page }) => {
   const problems: string[] = [];
@@ -15,7 +15,7 @@ test('conecta, carga modelos y chatea sin errores ni conexiones ajenas', async (
   await page.getByLabel('URL de la API').fill('http://127.0.0.1:8165/v1');
   await page.getByLabel('Clave de API').fill('sk-demo');
   await page.getByRole('button', { name: 'Cargar modelos' }).click();
-  await expect(page.getByText('4 modelos')).toBeVisible();
+  await expect(page.getByText('5 modelos')).toBeVisible();
   await page.getByLabel('Modelo', { exact: true }).fill('demo');
   await page.getByRole('button', { name: 'Empezar' }).click();
 
@@ -72,4 +72,20 @@ test('la política de seguridad bloquea un script ajeno', async ({ page }) => {
     return document.title === 'colado';
   });
   expect(ran).toBe(false);
+});
+
+test('enseña el razonamiento aparte, mientras llega y después de recargar', async ({ page }) => {
+  await connect(page, { model: 'demo-piensa' });
+  await ask(page, 'Hola');
+  await expect(page.getByText('Razonando…')).toBeVisible();
+  await page.getByText('Razonamiento', { exact: true }).click();
+  await expect(page.getByText('La persona saluda.')).toBeVisible();
+  await expect(replyEnd(page)).toBeVisible();
+  await expect(page.getByText('Razonando…')).toBeHidden();
+
+  await page.reload();
+  await expect(replyEnd(page)).toBeVisible();
+  await expect(page.getByText('La persona saluda.')).toBeHidden();
+  await page.getByText('Razonamiento', { exact: true }).click();
+  await expect(page.getByText('Le contesto con otro saludo.')).toBeVisible();
 });

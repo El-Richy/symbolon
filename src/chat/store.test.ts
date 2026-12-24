@@ -254,3 +254,22 @@ test('si las instrucciones no se pueden guardar, no dice que sí', async () => {
   expect(await chat().setInstructions('Sé breve.')).toBe(false);
   expect(chat().notice).toContain('no deja guardar');
 });
+
+test('guarda el razonamiento, pero no se lo reenvía al modelo', async () => {
+  const thought = `data: ${JSON.stringify({ choices: [{ delta: { reasoning: 'Es Quito.' } }] })}\n\n`;
+  fetchMock
+    .mockResolvedValueOnce(new Response(`${thought}${event('Quito')}data: [DONE]\n\n`))
+    .mockResolvedValueOnce(reply('De nada'));
+  const id = ask('¿Capital?');
+  await settled(id);
+  await vi.waitFor(async () =>
+    expect((await loadTurns(id))[0]?.answers[0]).toMatchObject({ text: 'Quito', reasoning: 'Es Quito.' }),
+  );
+  ask('Gracias', id);
+  await settled(id);
+  expect(sentMessages()).toEqual([
+    { role: 'user', content: '¿Capital?' },
+    { role: 'assistant', content: 'Quito' },
+    { role: 'user', content: 'Gracias' },
+  ]);
+});

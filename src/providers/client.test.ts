@@ -147,6 +147,7 @@ test('el razonamiento y los avisos de espera cuentan como actividad', async () =
   const result = collect();
   await vi.advanceTimersByTimeAsync(241_000);
   expect(await result).toEqual([
+    { type: 'reasoning', text: 'mmm' },
     { type: 'text', text: 'Listo' },
     { type: 'end', cutShort: false, usage: null },
   ]);
@@ -233,4 +234,18 @@ test('separa los tokens de razonamiento si el proveedor los da', async () => {
   };
   respondWithText(token('Hola'), `data: ${JSON.stringify({ choices: [], usage })}\n\n`, 'data: [DONE]\n\n');
   expect((await collect()).at(-1)).toMatchObject({ usage: { input: 65, output: 545, reasoning: 400 } });
+});
+
+test('entrega el razonamiento aparte, con cualquiera de sus nombres', async () => {
+  respondWithText(
+    chunk({ delta: { reasoning: 'A ver', content: '' } }),
+    chunk({ delta: { reasoning_content: '…', content: null } }),
+    token('Hola'),
+    'data: [DONE]\n\n',
+  );
+  expect((await collect()).slice(0, -1)).toEqual([
+    { type: 'reasoning', text: 'A ver' },
+    { type: 'reasoning', text: '…' },
+    { type: 'text', text: 'Hola' },
+  ]);
 });
