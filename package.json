@@ -1,6 +1,6 @@
 {
   "name": "symbolon",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Chat de IA que corre entero en tu navegador, con tu propia clave",
   "license": "MIT",

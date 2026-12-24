@@ -2,11 +2,26 @@
 
 Chat de IA que corre entero en tu navegador, con tu propia clave.
 
-> En construcción. Ya se puede chatear con un modelo, guardar conversaciones y ver qué se le envió en cada respuesta.
+![Una conversación en Symbolon, mientras el modelo responde](docs/chat.png)
 
-La idea: que puedas ver **qué vio el modelo** en cada respuesta y **comparar** lo que contestan varios modelos a la misma pregunta.
+## Por qué
 
-En la antigua Grecia, un _symbolon_ era una ficha partida en dos: cada persona guardaba una mitad y solo encajaba con la otra. Aquí la app es una mitad y tu clave, la otra.
+Cuando un chat de IA olvida algo o responde raro, casi nunca se sabe por qué. A veces la causa es sencilla: el modelo no vio lo que creías. La conversación ya no cabía y la app recortó una parte sin decirlo.
+
+Symbolon lo enseña. En cada respuesta puedes abrir **Qué vio** y encontrar el texto exacto que se envió, cuánto ocupó y qué se quedó fuera.
+
+Además, no se pone en medio: no tiene servidor ni cuentas. Pones tu clave y tu navegador habla directamente con el proveedor.
+
+En la antigua Grecia, un _symbolon_ era una ficha partida en dos: cada persona guardaba una mitad y solo encajaba con la otra. Aquí tu pregunta es una mitad y la respuesta, la otra.
+
+![En el teléfono: escribir, ver cómo razona el modelo y abrir «Qué vio»](docs/telefono.png)
+
+## Qué hace
+
+- Chatea con OpenRouter, OpenAI, Groq, Mistral, DeepSeek, Gemini, Cerebras o un modelo en tu propio equipo.
+- Guarda, busca, renombra, exporta e importa conversaciones.
+- Enseña el razonamiento del modelo mientras llega, si el proveedor lo entrega.
+- Funciona en el teléfono y se puede instalar como app. Tiene tema claro y oscuro.
 
 ## Qué ve el modelo
 
@@ -26,7 +41,7 @@ Los tokens son una **estimación**, porque cada modelo cuenta a su manera. Tira 
 
 Bolo es tu mitad de la ficha. Se sienta en el cuadro de texto mientras escribes, sube con tu pregunta, teclea mientras el modelo razona y encaja con la otra mitad cuando responde.
 
-No son animaciones grabadas: se mueve con tus teclas y con las palabras que van llegando. Si nadie hace nada, se duerme y deja de gastar batería. Se quita en **Apariencia**, donde también se elige el tema, y se queda quieto si tu equipo pide menos movimiento.
+No son animaciones grabadas: se mueve con tus teclas y con las palabras que van llegando. Si se queda encima de un texto por leer, se agacha para no taparlo. Si nadie hace nada, se duerme y la animación para, para no gastar batería. Se quita en **Apariencia**, donde también se elige el tema, y se queda quieto si tu equipo pide menos movimiento.
 
 ## Dónde quedan tus datos
 
@@ -34,6 +49,19 @@ Todo se guarda en tu navegador: las conversaciones, los borradores, las instrucc
 
 - La clave se guarda **sin cifrar**. Cifrarla con otra clave guardada en el mismo sitio no protegería nada. Lo que la protege es que la app no ejecuta código ajeno. No la dejes en un equipo compartido.
 - Si borras los datos del navegador, se pierde todo. Exporta una copia de vez en cuando: lleva las conversaciones y lo que vio el modelo en cada respuesta, incluidas tus instrucciones. Nunca las claves.
+
+## Límites
+
+- Necesita la clave de un proveedor, y lo que cueste lo cobra él.
+- No sincroniza entre equipos. Para pasar de uno a otro, exporta e importa.
+- Solo envía texto: todavía no admite archivos ni imágenes.
+- El tamaño de contexto se rellena solo si el proveedor lo informa. Si no, se supone uno pequeño y lo puedes cambiar.
+- Algunos proveedores no permiten llamadas desde el navegador. A muchos de sus modelos se llega por OpenRouter.
+- Con una clave real está probado en OpenRouter. Los demás usan la misma API, pero falta confirmarlo uno por uno.
+
+## Decisiones
+
+Qué se decidió en cada etapa y por qué: [docs/decisiones.md](docs/decisiones.md).
 
 ## Desarrollo
 
@@ -44,13 +72,14 @@ npm install
 npm run dev        # http://127.0.0.1:8110
 ```
 
-| Comando         | Qué hace                                               |
-| --------------- | ------------------------------------------------------ |
-| `npm run check` | Formato, lint, tipos y pruebas unitarias               |
-| `npm run build` | Compila el sitio estático en `dist/`                   |
-| `npm run e2e`   | Recorrido en un navegador real, con un proveedor falso |
+| Comando           | Qué hace                                                   |
+| ----------------- | ---------------------------------------------------------- |
+| `npm run check`   | Formato, lint, tipos y pruebas unitarias                   |
+| `npm run build`   | Compila el sitio estático en `dist/`                       |
+| `npm run e2e`     | Recorrido en un navegador real, con un proveedor falso     |
+| `npm run e2e:all` | Lo mismo en Chromium, Firefox y WebKit, el motor de Safari |
 
-La primera vez, `npm run e2e` necesita el navegador: `npx playwright install chromium`.
+La primera vez hay que descargar los navegadores: `npx playwright install chromium`, o sin nombre para los tres. En Linux, WebKit necesita además librerías del sistema: `sudo npx playwright install-deps webkit`.
 
 Puertos, todos solo en `127.0.0.1`: 8110 (desarrollo), 8164 (sitio compilado, en las pruebas) y 8165 (proveedor falso).
 
@@ -79,6 +108,12 @@ e2e/             Recorrido en el navegador y proveedor falso
 docs/            Decisiones del proyecto
 ```
 
+## Después
+
+- **Comparar**: la misma pregunta a dos o tres modelos a la vez, para no quedarse con el sesgo de uno solo.
+- Proyectos, con sus instrucciones y archivos.
+- Memoria entre conversaciones, guardada también en el navegador.
+
 ## Licencia
 
-[MIT](LICENSE)
+[MIT](LICENSE). Las licencias de lo que usa acompañan al sitio compilado, en `licencias.txt`.
