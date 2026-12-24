@@ -29,3 +29,23 @@ test('si el proveedor dice que no cabe, explica qué cambiar', () => {
   const message = "This model's maximum context length is 8192 tokens.";
   expect(http(400, { error: { message } })).toContain('Pon un tamaño de contexto menor');
 });
+
+const upstream = (code: number, raw: unknown) => ({
+  error: { code, message: 'Provider returned error', metadata: { provider_name: 'Nvidia', raw } },
+});
+
+test('si falla quien sirve el modelo tras un intermediario, no culpa al modelo ni a la clave', () => {
+  const text = http(404, upstream(404, '{"status":404,"detail":"Function not found"}'));
+  expect(text).toBe(
+    'Nvidia, que sirve este modelo, no respondió bien (error 404). Reintenta en un momento o elige otro modelo. ' +
+      'Detalle: Function not found',
+  );
+  expect(http(401, upstream(401, ''))).not.toContain('clave');
+});
+
+test('un límite o una conversación demasiado larga se explican igual aunque haya intermediario', () => {
+  expect(http(429, upstream(429, 'Too many requests'))).toContain('limitó las peticiones');
+  expect(http(400, upstream(400, { error: { message: 'maximum context length is 8192' } }))).toContain(
+    'Pon un tamaño de contexto menor',
+  );
+});

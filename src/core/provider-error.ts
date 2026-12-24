@@ -27,39 +27,71 @@ export function describeFailure(failure: ProviderFailure): string {
     case 'incomplete':
       return 'La conexión se cortó antes de que terminara la respuesta.';
     case 'http':
-      return describeHttp(failure.status, detailFrom(failure.body));
+      return describeHttp(failure.status, readBody(failure.body));
   }
 }
 
-function describeHttp(status: number, detail: string): string {
+function describeHttp(status: number, { detail, upstream }: ErrorBody): string {
   const reason = detail ? ` Detalle: ${detail}` : '';
-  if (status === 401 || status === 403) return `El proveedor rechazó la clave.${reason}`;
-  if (status === 402) return `El proveedor pide pago o la cuenta se quedó sin saldo.${reason}`;
-  if (status === 404) return `El modelo o la URL no existen en este proveedor.${reason}`;
   if ([400, 413].includes(status) && /context.{0,3}(length|size|window)/i.test(detail)) {
     return `La conversación no cabe en este modelo. Pon un tamaño de contexto menor en la conexión.${reason}`;
   }
   if (status === 429) return `El proveedor limitó las peticiones. Espera un momento y reintenta.${reason}`;
+  if (upstream) {
+    return (
+      `${upstream}, que sirve este modelo, no respondió bien (error ${status}). ` +
+      `Reintenta en un momento o elige otro modelo.${reason}`
+    );
+  }
+  if (status === 401 || status === 403) return `El proveedor rechazó la clave.${reason}`;
+  if (status === 402) return `El proveedor pide pago o la cuenta se quedó sin saldo.${reason}`;
+  if (status === 404) return `El modelo o la URL no existen en este proveedor.${reason}`;
   if (status >= 500)
     return `El proveedor tiene un problema (error ${status}). Reintenta en un momento.${reason}`;
   return `El proveedor no aceptó la petición (error ${status}).${reason}`;
 }
 
-/** Los proveedores ponen el motivo en `error.message`, `message` o `detail`. */
-function detailFrom(body: string): string {
-  let value: unknown;
-  try {
-    value = JSON.parse(body);
-  } catch {
-    return ''; // Suele ser una página HTML de un intermediario: no ayuda a la persona.
-  }
-  if (Array.isArray(value)) value = value[0]; // Gemini envuelve el error en una lista.
-  return messageIn(value).slice(0, 300);
+interface ErrorBody {
+  /** El motivo, con las palabras del proveedor. */
+  detail: string;
+  /** Quién falló, si el proveedor es un intermediario como OpenRouter. */
+  upstream: string;
 }
 
+function readBody(body: string): ErrorBody {
+  let value = parseJson(body);
+  if (Array.isArray(value)) value = value[0]; // Gemini envuelve el error en una lista.
+  const metadata = field(field(value, 'error'), 'metadata');
+  const upstream = field(metadata, 'provider_name');
+  // El intermediario solo dice «Provider returned error»: el motivo real va en `raw`.
+  const raw = field(metadata, 'raw');
+  const cause = typeof raw === 'string' ? (parseJson(raw) ?? raw) : raw;
+  return {
+    detail: (messageIn(cause) || messageIn(value)).slice(0, 300),
+    upstream: typeof upstream === 'string' ? upstream : '',
+  };
+}
+
+/** Lo que no es JSON suele ser una página HTML de error: no ayuda a la persona. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function field(value: unknown, name: string): unknown {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>)[name] : undefined;
+}
+
+/** Los proveedores ponen el motivo en `error.message`, `message` o `detail`. */
 function messageIn(value: unknown): string {
-  if (typeof value === 'string') return value;
+  if (typeof value === 'string') return value.trimStart().startsWith('<') ? '' : value;
   if (!value || typeof value !== 'object') return '';
-  const { error, message, detail } = value as Record<string, unknown>;
-  return messageIn(error) || messageIn(message) || messageIn(detail);
+  return (
+    messageIn(field(value, 'error')) ||
+    messageIn(field(value, 'message')) ||
+    messageIn(field(value, 'detail'))
+  );
 }
