@@ -1,4 +1,5 @@
 import { HashRouter, Route, Routes } from 'react-router';
+import { AppearanceScreen } from './AppearanceScreen';
 import { ChatScreen } from './ChatScreen';
 import { ConnectionScreen } from './ConnectionScreen';
 import { ConversationsScreen } from './ConversationsScreen';
@@ -20,6 +21,7 @@ export function App() {
             <Route path="conversaciones" element={<ConversationsScreen />} />
             <Route path="conexion" element={<ConnectionScreen />} />
             <Route path="instrucciones" element={<InstructionsScreen />} />
+            <Route path="apariencia" element={<AppearanceScreen />} />
             <Route path="datos" element={<DataScreen />} />
             <Route path="*" element={<NotFound />} />
           </Route>

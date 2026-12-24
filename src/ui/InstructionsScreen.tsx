@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
 import { useChatStore } from '../chat/store';
 import { messageTokens } from '../core/tokens';
 import { formatCount } from '../core/format';
+import { Page } from './Page';
 
 const MAX_LENGTH = 8_000;
 
@@ -18,15 +18,11 @@ export function InstructionsScreen() {
   };
 
   return (
-    <main className="mx-auto max-w-xl space-y-6 p-4">
-      <header className="space-y-2">
-        <h1 className="text-xl font-semibold">Instrucciones</h1>
-        <p className="text-muted">
-          Se envían a cualquier modelo antes de cada mensaje. Sirven para decir cómo quieres que te responda.
-          Un cambio vale desde el siguiente mensaje.
-        </p>
-        <Link to="/">Volver al chat</Link>
-      </header>
+    <Page title="Instrucciones" className="space-y-6">
+      <p className="text-muted">
+        Se envían a cualquier modelo antes de cada mensaje. Sirven para decir cómo quieres que te responda. Un
+        cambio vale desde el siguiente mensaje.
+      </p>
       <form className="space-y-4" onSubmit={(event) => void handleSubmit(event)}>
         <textarea
           className="field w-full"
@@ -52,6 +48,6 @@ export function InstructionsScreen() {
           <p role="status">{done && 'Guardado.'}</p>
         </div>
       </form>
-    </main>
+    </Page>
   );
 }

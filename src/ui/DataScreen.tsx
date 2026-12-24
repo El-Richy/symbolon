@@ -1,10 +1,11 @@
 import { useState, type ChangeEvent } from 'react';
-import { Link } from 'react-router';
 import { useChatStore } from '../chat/store';
 import { writeBackup } from '../core/backup';
 import { exportConversations } from '../storage/conversations';
 import { describeStorageError } from '../storage/db';
+import { resetAppearance } from './appearance';
 import { Dialog } from './Dialog';
+import { Page } from './Page';
 
 type Result = { ok: boolean; text: string };
 
@@ -50,6 +51,7 @@ export function DataScreen() {
   const handleClear = async () => {
     try {
       await clearAll();
+      resetAppearance();
       setResult({ ok: true, text: 'Se borró todo de este navegador.' });
     } catch {
       setResult({ ok: false, text: 'No se pudo borrar. Bórralo desde los ajustes del navegador.' });
@@ -57,15 +59,11 @@ export function DataScreen() {
   };
 
   return (
-    <main className="mx-auto max-w-xl space-y-8 p-4">
-      <header className="space-y-2">
-        <h1 className="text-xl font-semibold">Tus datos</h1>
-        <p className="text-muted">
-          Todo se guarda solo en este navegador. Si borras sus datos, se pierde: exporta una copia de vez en
-          cuando.
-        </p>
-        <Link to="/">Volver al chat</Link>
-      </header>
+    <Page title="Tus datos" className="space-y-8">
+      <p className="text-muted">
+        Todo se guarda solo en este navegador. Si borras sus datos, se pierde: exporta una copia de vez en
+        cuando.
+      </p>
       {result && (
         <p role={result.ok ? 'status' : 'alert'} className={result.ok ? '' : 'text-danger'}>
           {result.text}
@@ -112,7 +110,7 @@ export function DataScreen() {
           <p>Se borrarán tus conversaciones, tus instrucciones y tus claves. No se puede deshacer.</p>
         </Dialog>
       )}
-    </main>
+    </Page>
   );
 }
 

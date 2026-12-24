@@ -16,11 +16,17 @@ Un modelo no recuerda nada: en cada mensaje hay que volver a mandarle la convers
 2. Pone tus instrucciones generales y tu mensaje. Si no caben, avisa y no envía nada.
 3. Llena lo que queda con los turnos más recientes, siempre enteros. Al llegar a uno que no cabe, para: así no quedan huecos en medio.
 
-Si algún turno se queda fuera, lo dice junto a la respuesta. En **Qué vio el modelo** están el reparto, lo que se omitió y el texto enviado.
+Si algún turno se queda fuera, lo dice junto a la respuesta. En **Qué vio** están el reparto, lo que se omitió y el texto enviado.
 
-Algunos modelos razonan antes de responder. Si el proveedor entrega ese texto, está en **Razonamiento**, encima de la respuesta. Se guarda con ella, pero no se le reenvía al modelo.
+Algunos modelos razonan antes de responder. Si el proveedor entrega ese texto, está en **Razonamiento**, debajo de la respuesta. Se guarda con ella, pero no se le reenvía al modelo.
 
 Los tokens son una **estimación**, porque cada modelo cuenta a su manera. Tira a contar de más: en español, alrededor de un 30 %. Si el proveedor da la cuenta real, aparece al lado.
+
+## Bolo
+
+Bolo es tu mitad de la ficha. Se sienta en el cuadro de texto mientras escribes, sube con tu pregunta, teclea mientras el modelo razona y encaja con la otra mitad cuando responde.
+
+No son animaciones grabadas: se mueve con tus teclas y con las palabras que van llegando. Si nadie hace nada, se duerme y deja de gastar batería. Se quita en **Apariencia**, donde también se elige el tema, y se queda quieto si tu equipo pide menos movimiento.
 
 ## Dónde quedan tus datos
 
@@ -68,6 +74,7 @@ src/providers/   Proveedores y cliente: streaming, cancelar y tiempos límite
 src/storage/     Lo que se guarda en el navegador
 src/chat/        Estado de las conversaciones
 src/ui/          Componentes y pantallas
+src/ui/bolo/     La mascota: el dibujo, las posturas y quién la dirige
 e2e/             Recorrido en el navegador y proveedor falso
 docs/            Decisiones del proyecto
 ```

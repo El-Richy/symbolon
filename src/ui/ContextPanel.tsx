@@ -1,7 +1,6 @@
 import { useChatStore } from '../chat/store';
 import { messagesOf, sentTokens, type ChatMessage, type ContextReport } from '../core/context';
 import type { Answer, Turn } from '../core/turn';
-import { Disclosure } from './Disclosure';
 import { formatCount } from '../core/format';
 
 interface Props {
@@ -9,15 +8,6 @@ interface Props {
   turn: Turn;
   answer: Answer;
   report: ContextReport;
-}
-
-/** Lo que se le mandó al modelo para esta respuesta, según el informe que se guardó con ella. */
-export function ContextPanel(props: Props) {
-  return (
-    <Disclosure label="Qué vio el modelo">
-      <ContextDetails {...props} />
-    </Disclosure>
-  );
 }
 
 /** Sin esta nota, una respuesta corta con cientos de tokens parece un error. */
@@ -32,7 +22,8 @@ const SPEAKERS: Record<ChatMessage['role'], string> = {
   assistant: 'Modelo',
 };
 
-function ContextDetails({ conversationId, turn, answer, report }: Props) {
+/** Lo que se le mandó al modelo para esta respuesta, según el informe que se guardó con ella. */
+export function ContextPanel({ conversationId, turn, answer, report }: Props) {
   const { usage } = answer;
   const turns = useChatStore((state) => state.turns[conversationId]) ?? [];
   const messages = messagesOf(report, turns, turn.question);
@@ -47,7 +38,7 @@ function ContextDetails({ conversationId, turn, answer, report }: Props) {
   ];
 
   return (
-    <div className="mt-2 space-y-4 rounded-lg border border-line p-4">
+    <div className="space-y-4">
       <table className="w-full max-w-md">
         <caption className="pb-2 text-left text-muted">Reparto en tokens estimados</caption>
         <tbody>
@@ -75,7 +66,7 @@ function ContextDetails({ conversationId, turn, answer, report }: Props) {
       </p>
       {report.omitted.length > 0 && (
         <section>
-          <h3 className="font-semibold">Turnos que no vio</h3>
+          <h2 className="font-semibold">Turnos que no vio</h2>
           <ul className="list-disc pl-5">
             {report.omitted.map(({ turnId, reason }) => (
               <li key={turnId}>
@@ -89,7 +80,7 @@ function ContextDetails({ conversationId, turn, answer, report }: Props) {
         </section>
       )}
       <section className="space-y-2">
-        <h3 className="font-semibold">Texto enviado</h3>
+        <h2 className="font-semibold">Texto enviado</h2>
         <dl className="space-y-2">
           {messages.map(({ role, content }, index) => (
             <div key={index}>

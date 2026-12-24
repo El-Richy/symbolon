@@ -35,6 +35,15 @@ export interface Turn {
   chosenId: string;
 }
 
+/** En qué va una respuesta. Mientras llega, distingue esperar, razonar y escribir. */
+export type Phase = 'waiting' | 'reasoning' | 'writing' | 'done' | 'cancelled' | 'failed';
+
+export function phaseOf({ status, text, reasoning }: Pick<Answer, 'status' | 'text' | 'reasoning'>): Phase {
+  if (status !== 'streaming') return status;
+  if (text) return 'writing';
+  return reasoning ? 'reasoning' : 'waiting';
+}
+
 export function chosenAnswer(turn: Turn): Answer | undefined {
   return turn.answers.find((answer) => answer.id === turn.chosenId);
 }

@@ -1,18 +1,42 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/schibsted-grotesk';
 
+/* El tema elegido vive en <meta name="color-scheme">: ver public/theme.js. */
 :root {
   color-scheme: light dark;
+
+  &:has(> head > meta[name='color-scheme'][content='light']) {
+    color-scheme: light;
+  }
+  &:has(> head > meta[name='color-scheme'][content='dark']) {
+    color-scheme: dark;
+  }
 }
 
 @theme {
-  --color-page: light-dark(#fbfcfb, #0c1210);
-  --color-ink: light-dark(#14201b, #e6eeea);
-  --color-muted: light-dark(#55645d, #9aaaa2);
-  --color-line: light-dark(#d3dcd7, #2b3833);
-  --color-surface: light-dark(#ffffff, #131b18);
-  --color-accent: light-dark(#04724d, #4fd1a1);
-  --color-on-accent: light-dark(#ffffff, #06231a);
-  --color-danger: light-dark(#b3261e, #ff9d94);
+  --font-sans: 'Schibsted Grotesk Variable', system-ui, sans-serif;
+
+  --color-page: light-dark(#f7feff, #000f1b);
+  --color-ink: light-dark(#002934, #f0fdff);
+  --color-muted: light-dark(#16616e, #91ced9);
+  --color-line: light-dark(#00364126, #91ced92e);
+  --color-surface: light-dark(#dcf3f8, #002430);
+  --color-raised: light-dark(#cdeff5, #003641);
+  --color-mine: light-dark(#003740, #004b57);
+  --color-on-mine: #f0fdff;
+  --color-danger: light-dark(#aa0400, #ffb476);
+
+  /* El naranja se reserva para lo tuyo: Bolo, enviar y dónde está el foco. */
+  --color-accent: #fe6700;
+  --color-accent-deep: #c83300;
+  --color-accent-soft: #ffb476;
+  --color-on-accent: #001d29;
+  --color-focus: light-dark(#eb5a00, #ff8d43);
+
+  /* La mitad del modelo. */
+  --color-theirs: #317784;
+  --color-theirs-deep: #16616e;
+  --color-theirs-soft: light-dark(#b1e1ea, #91ced9);
 }
 
 @layer base {
@@ -20,23 +44,54 @@
     @apply bg-page text-ink;
   }
   a {
-    @apply text-accent underline underline-offset-2;
+    @apply text-muted underline underline-offset-2 hover:text-ink;
+  }
+  button,
+  summary,
+  select,
+  [type='radio'],
+  [type='checkbox'] {
+    @apply cursor-pointer;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-focus;
+  }
+  input {
+    @apply accent-accent;
   }
 }
 
 @layer components {
+  .capsule {
+    @apply min-h-12.5 rounded-full bg-surface p-0.5;
+  }
+  .icon-button {
+    @apply grid size-11.5 shrink-0 place-items-center rounded-full text-ink hover:bg-raised;
+  }
+  .model {
+    @apply flex h-11.5 items-center rounded-full px-4 text-ink no-underline hover:bg-raised;
+  }
   .field {
-    @apply rounded-lg border border-line bg-surface px-3 py-2;
+    @apply min-h-11 rounded-2xl border border-line bg-surface px-4 py-2;
   }
   .button,
   .button-primary {
-    @apply rounded-lg border border-line px-4 py-2 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-11 items-center justify-center rounded-full bg-raised px-5 text-ink no-underline disabled:cursor-not-allowed disabled:opacity-50;
   }
   .button-primary {
-    @apply border-accent bg-accent text-on-accent;
+    @apply bg-accent font-medium text-on-accent hover:text-on-accent;
   }
   .button-quiet {
-    @apply rounded px-2 py-1 text-sm text-muted hover:text-ink;
+    @apply min-h-6 rounded-full px-2 text-sm text-muted hover:text-ink;
+  }
+  .chip {
+    @apply inline-flex min-h-11 items-center rounded-full bg-surface px-4 text-[0.9375rem] hover:bg-raised aria-expanded:bg-raised;
+  }
+  .panel {
+    @apply rounded-3xl bg-surface p-5 text-sm;
+  }
+  .option {
+    @apply flex min-h-11 items-center gap-3 rounded-2xl bg-surface px-4;
   }
 
   /* Evita que, con un diálogo abierto, se desplace la página de detrás. */
@@ -48,7 +103,7 @@
   }
 
   .markdown {
-    @apply space-y-3 wrap-anywhere;
+    @apply space-y-3.5 leading-relaxed wrap-anywhere;
   }
   .markdown :is(h1, h2, h3, h4) {
     @apply font-semibold;
@@ -63,9 +118,281 @@
     @apply border-l-2 border-line pl-3 text-muted;
   }
   .markdown pre {
-    @apply overflow-x-auto rounded-lg border border-line bg-surface p-3 text-sm;
+    @apply overflow-x-auto rounded-2xl bg-surface p-4 text-sm;
   }
   .markdown :is(th, td) {
     @apply border border-line px-3 py-1 text-left align-top;
+  }
+}
+
+/* El chat: cápsulas flotantes sobre una conversación que se desplaza por debajo. */
+@layer components {
+  .chat {
+    @apply relative isolate h-full overflow-hidden;
+  }
+  .chat-scroll {
+    @apply absolute inset-0 overflow-y-auto -outline-offset-2;
+    container-type: size;
+    mask-image: linear-gradient(
+      transparent,
+      #000 5rem,
+      #000 calc(100% - 7rem),
+      transparent calc(100% - 1rem)
+    );
+  }
+  .turn {
+    @apply space-y-3 pb-10;
+  }
+  /*
+   * Lo que queda fuera de la vista no se dibuja: se nota en conversaciones largas. Los últimos
+   * sí, para saber su altura exacta al bajar hasta el final.
+   */
+  .turn:nth-last-of-type(n + 5) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 30rem;
+  }
+  .turn:last-of-type {
+    min-height: calc(100cqh - 10rem - var(--dock, 3.5rem));
+  }
+  .hello {
+    @apply pointer-events-none absolute inset-x-6 top-16 bottom-48 grid place-content-center justify-items-center gap-5 text-center;
+  }
+  .composer {
+    @apply flex items-end gap-1 rounded-[1.875rem] bg-surface p-1.5 ring-[1.5px] ring-line transition-shadow duration-300 focus-within:ring-accent/70;
+  }
+  .send {
+    @apply grid size-11 shrink-0 place-items-center rounded-full bg-accent text-on-accent disabled:cursor-default disabled:bg-raised disabled:text-muted;
+  }
+
+  .strip {
+    @apply flex h-20 items-end gap-3 pb-1;
+  }
+  .strip > :last-child {
+    @apply flex h-15 flex-col justify-center;
+  }
+  /* Hueco para la otra mitad mientras están separadas. */
+  .strip:is([data-phase='waiting'], [data-phase='reasoning'], [data-phase='failed']) {
+    @apply gap-11;
+  }
+  .turn:not(:last-of-type) .strip {
+    @apply h-9 items-center pb-0;
+    .coin {
+      @apply size-8;
+    }
+  }
+  .flash {
+    @apply absolute inset-0 rounded-full opacity-0 ring-2 ring-accent-soft;
+  }
+}
+
+/* La ficha */
+@layer components {
+  .half-mine {
+    --face: var(--color-accent);
+    --edge: var(--color-accent-deep);
+    --relief: var(--color-accent-soft);
+  }
+  .half-theirs {
+    --face: var(--color-theirs);
+    --edge: var(--color-theirs-deep);
+    --relief: var(--color-theirs-soft);
+  }
+  .half-face {
+    fill: var(--face);
+    stroke: var(--face);
+    stroke-linejoin: round;
+  }
+  .half-edge {
+    fill: var(--edge);
+    stroke: var(--edge);
+    stroke-linejoin: round;
+  }
+  .half-relief {
+    stroke: var(--relief);
+  }
+  .half-missing {
+    stroke: var(--color-muted);
+    opacity: 0.75;
+  }
+  .sprig {
+    stroke: var(--color-theirs-soft);
+    ellipse {
+      fill: var(--color-theirs-soft);
+      stroke: none;
+      transition: fill 0.25s;
+    }
+  }
+  .strip[data-leaf='0'] ellipse:nth-of-type(1),
+  .strip[data-leaf='1'] ellipse:nth-of-type(2),
+  .strip[data-leaf='2'] ellipse:nth-of-type(3),
+  .strip[data-leaf='3'] ellipse:nth-of-type(4),
+  .strip[data-leaf='4'] ellipse:nth-of-type(5) {
+    fill: var(--color-accent-soft);
+  }
+
+  .coin {
+    @apply block size-15 overflow-visible;
+  }
+  .coin-face {
+    stroke: var(--color-accent-deep);
+  }
+  .coin-theirs {
+    transition:
+      translate 0.5s cubic-bezier(0.3, 1.5, 0.5, 1),
+      rotate 0.5s;
+  }
+  .coin-mine {
+    transition: opacity 0.3s;
+  }
+  .coin-apart .coin-theirs {
+    translate: 27px 0;
+  }
+  .coin-broken .coin-theirs {
+    translate: 34px 0;
+    rotate: 12deg;
+    --face: light-dark(#8a9ea3, #4b6067);
+    --edge: light-dark(#6c8086, #35474d);
+  }
+  /* Bolo hace de mitad naranja: mientras está, la ficha no enseña otra. */
+  [data-mascot] .strip:is([data-phase='waiting'], [data-phase='reasoning']) .coin-mine,
+  .strip[data-bolo] .coin-mine {
+    opacity: 0;
+  }
+}
+
+/* La luz. El naranja sobre petróleo se ve pardo: por eso la luz ancha tiene un hueco en medio. */
+@layer components {
+  .light {
+    @apply absolute top-0 left-0 opacity-0;
+  }
+  .light-wide {
+    width: 40rem;
+    height: 24rem;
+    margin: -12rem -20rem;
+    background: radial-gradient(
+      closest-side,
+      transparent 8%,
+      light-dark(#91ced94d, #16616e4d) 30%,
+      light-dark(#91ced966, #16616e73) 46%,
+      light-dark(#b1e1ea33, #004b5740) 70%,
+      transparent
+    );
+  }
+  .light-near {
+    width: 19rem;
+    height: 14rem;
+    margin: -7rem -9.5rem;
+    background: radial-gradient(
+      closest-side,
+      light-dark(#ffb476b3, #fe67007a),
+      light-dark(#ffd09f80, #c833004d) 42%,
+      light-dark(#ffe5c233, #84000026) 72%,
+      transparent
+    );
+  }
+}
+
+/* Bolo */
+@layer components {
+  .bolo-host {
+    @apply absolute top-0 left-0 size-0;
+  }
+  .bolo {
+    @apply absolute max-w-none overflow-visible;
+  }
+  .bolo-limb,
+  .bolo-line {
+    fill: none;
+    stroke: var(--color-accent-deep);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .bolo-line {
+    fill: var(--color-on-accent);
+    stroke: var(--color-on-accent);
+  }
+  .bolo-line[data-part='lid'] {
+    fill: none;
+  }
+  .bolo-ink {
+    fill: var(--color-on-accent);
+  }
+  .bolo-cheeks {
+    fill: var(--color-accent-soft);
+    opacity: 0.8;
+  }
+  .bolo-laptop {
+    fill: #5295a1;
+    rect:first-child {
+      fill: #91ced9;
+      stroke: #e2f7fb;
+    }
+    circle {
+      fill: #317784;
+    }
+  }
+  .bolo-touch {
+    fill: transparent;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .bolo-snore {
+    display: none;
+    fill: var(--color-muted);
+    font-weight: 700;
+  }
+  [data-asleep] .bolo-snore {
+    display: inline;
+  }
+
+  /* Dormido, lo mueve el navegador por su cuenta y el código descansa. */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-asleep] .bolo-breath {
+      animation: breathe 3.5s ease-in-out infinite;
+    }
+    [data-asleep] .bolo-snore text {
+      opacity: 0;
+      animation: snore 2.4s linear infinite;
+    }
+    [data-asleep] .bolo-snore text + text {
+      animation-delay: 1.2s;
+    }
+    .chat:not([data-mascot]) .strip:is([data-phase='waiting'], [data-phase='reasoning']) .coin {
+      animation: ponder 1.8s ease-in-out infinite;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bolo-snore text {
+      transform: translate(12px, -52px);
+    }
+    .bolo-snore text + text {
+      transform: translate(20px, -62px);
+    }
+    .coin * {
+      transition: none;
+    }
+  }
+}
+
+@keyframes breathe {
+  50% {
+    transform: scaleY(1.035);
+  }
+}
+@keyframes snore {
+  from {
+    transform: translate(8px, -44px);
+  }
+  50% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(22px, -64px);
+  }
+}
+@keyframes ponder {
+  50% {
+    transform: translateY(-4px);
   }
 }

@@ -1,8 +1,9 @@
-import { memo } from 'react';
-import type { Answer, Turn } from '../core/turn';
+import { memo, useDeferredValue } from 'react';
+import { shortModelName } from '../core/model-name';
+import { phaseOf, type Answer, type Phase, type Turn } from '../core/turn';
+import { AnswerTools } from './AnswerTools';
+import { Coin } from './Coin';
 import { ConnectionLink } from './ConnectionLink';
-import { ContextPanel } from './ContextPanel';
-import { Disclosure } from './Disclosure';
 import { Markdown } from './Markdown';
 
 interface Props {
@@ -10,13 +11,12 @@ interface Props {
   turn: Turn;
   /** Solo se puede reintentar el último turno: los demás ya tienen conversación detrás. */
   onRetry: (() => void) | null;
-  onCancel: (answerId: string) => void;
 }
 
-export const TurnView = memo(function TurnView({ conversationId, turn, onRetry, onCancel }: Props) {
+export const TurnView = memo(function TurnView({ conversationId, turn, onRetry }: Props) {
   return (
-    <article className="space-y-3">
-      <p className="ml-auto w-fit max-w-[85%] rounded-2xl bg-accent px-4 py-2 wrap-anywhere whitespace-pre-wrap text-on-accent">
+    <article className="turn">
+      <p className="ml-auto w-fit max-w-[86%] rounded-3xl rounded-br-md bg-mine px-4.5 py-3 wrap-anywhere whitespace-pre-wrap text-on-mine">
         {turn.question}
       </p>
       {turn.answers.map((answer) => (
@@ -26,20 +26,25 @@ export const TurnView = memo(function TurnView({ conversationId, turn, onRetry, 
           turn={turn}
           answer={answer}
           onRetry={onRetry}
-          onCancel={onCancel}
         />
       ))}
     </article>
   );
 });
 
-function AnswerView({ conversationId, turn, answer, onRetry, onCancel }: Props & { answer: Answer }) {
+function AnswerView({ conversationId, turn, answer, onRetry }: Props & { answer: Answer }) {
+  // Si llegan palabras más deprisa de lo que se pueden dibujar, escribir en el cuadro va primero.
+  const text = useDeferredValue(answer.text);
+  const phase = phaseOf(answer);
   const unseen = answer.context?.omitted.filter(({ reason }) => reason === 'no-space').length ?? 0;
-  const streaming = answer.status === 'streaming';
-  const canRetry = onRetry && (answer.status === 'failed' || answer.status === 'cancelled');
+  const canRetry = onRetry && (phase === 'failed' || phase === 'cancelled');
   return (
-    <section aria-label={`Respuesta de ${answer.model}`} aria-busy={streaming} className="space-y-2">
-      <p className="text-sm text-muted">{answer.model}</p>
+    <section
+      aria-label={`Respuesta de ${answer.model}`}
+      aria-busy={answer.status === 'streaming'}
+      className="space-y-3"
+    >
+      <Strip answer={answer} phase={phase} />
       {unseen > 0 && (
         <p className="text-sm text-muted">
           {unseen === 1
@@ -47,41 +52,64 @@ function AnswerView({ conversationId, turn, answer, onRetry, onCancel }: Props &
             : `${unseen} turnos anteriores no cabían y el modelo no los vio.`}
         </p>
       )}
-      {answer.reasoning && (
-        <Disclosure label="Razonamiento">
-          <p className="mt-2 border-l-2 border-line pl-3 wrap-anywhere whitespace-pre-wrap text-muted">
-            {answer.reasoning}
-          </p>
-        </Disclosure>
-      )}
-      {answer.text && <Markdown text={answer.text} />}
-      {streaming && !answer.text && (
-        <p className="text-muted">{answer.reasoning ? 'Razonando…' : 'Esperando la respuesta…'}</p>
-      )}
+      {text && <Markdown text={text} />}
       {answer.cutShort && (
         <p className="text-sm text-muted">
           El modelo llegó a su límite de longitud y dejó la respuesta a medias.
         </p>
       )}
-      {answer.status === 'cancelled' && <p className="text-sm text-muted">Respuesta cancelada.</p>}
-      {answer.status === 'failed' && (
+      {phase === 'failed' && (
         <p role="alert" className="text-danger">
           {answer.error} <ConnectionLink>Cambiar la conexión</ConnectionLink>
         </p>
       )}
-      {streaming && (
-        <button type="button" className="button" onClick={() => onCancel(answer.id)}>
-          Cancelar
-        </button>
-      )}
-      {canRetry && (
-        <button type="button" className="button" onClick={onRetry}>
-          Reintentar
-        </button>
-      )}
-      {answer.context && (
-        <ContextPanel conversationId={conversationId} turn={turn} answer={answer} report={answer.context} />
-      )}
+      <AnswerTools
+        conversationId={conversationId}
+        turn={turn}
+        answer={answer}
+        onRetry={canRetry ? onRetry : null}
+      />
     </section>
   );
+}
+
+const STATUS: Partial<Record<Phase, string>> = {
+  waiting: 'Esperando al modelo…',
+  reasoning: 'Razonando…',
+  cancelled: 'Respuesta cancelada.',
+  failed: 'No encajó',
+};
+
+/** Caracteres del final del razonamiento que se enseñan mientras llega. */
+const TAIL = 64;
+
+/** La ficha, con el nombre del modelo o en qué va. */
+function Strip({ answer, phase }: { answer: Answer; phase: Phase }) {
+  const status = STATUS[phase];
+  const joined = phase === 'done' || phase === 'writing' || (phase === 'cancelled' && answer.text !== '');
+  return (
+    <div className="strip" data-strip={answer.id} data-phase={phase}>
+      <div className="relative shrink-0">
+        <Coin state={phase === 'failed' ? 'broken' : joined ? 'joined' : 'apart'} />
+        <span className="flash" data-flash />
+      </div>
+      <div className="min-w-0 text-sm/snug text-muted" data-label>
+        {status && <p className="font-medium text-ink">{status}</p>}
+        {phase === 'reasoning' ? (
+          <p className="line-clamp-2 wrap-anywhere">{tail(answer.reasoning)}</p>
+        ) : (
+          <p className="truncate" title={answer.model}>
+            {shortModelName(answer.model)}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** El final de un texto, sin empezar a mitad de palabra. */
+function tail(text: string): string {
+  if (text.length <= TAIL) return text;
+  const end = text.slice(-TAIL);
+  return `…${end.slice(end.indexOf(' ') + 1)}`;
 }

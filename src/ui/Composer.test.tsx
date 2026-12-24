@@ -31,6 +31,20 @@ test('deja escribir, pero no enviar, mientras llega una respuesta', async () => 
   expect(button()).toBeDisabled();
 });
 
+test('mientras llega una respuesta, el botón la cancela', async () => {
+  const onCancel = vi.fn();
+  render(<Composer draftKey="c1" busy onSend={() => true} onCancel={onCancel} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+  expect(onCancel).toHaveBeenCalledOnce();
+});
+
+test('un doble clic en Enviar no cancela lo que acaba de salir', () => {
+  const onCancel = vi.fn();
+  render(<Composer draftKey="c1" busy onSend={() => true} onCancel={onCancel} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }), { detail: 2 });
+  expect(onCancel).not.toHaveBeenCalled();
+});
+
 test('Enter envía y Shift+Enter baja de línea', async () => {
   const onSend = vi.fn(() => true);
   render(<Composer draftKey="c1" busy={false} onSend={onSend} />);

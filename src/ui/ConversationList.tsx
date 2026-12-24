@@ -20,7 +20,7 @@ export function ConversationList() {
 
   return (
     <nav aria-label="Conversaciones" className="flex min-h-0 flex-1 flex-col gap-4">
-      <NavLink to="/" className="button-primary text-center no-underline">
+      <NavLink to="/" className="button-primary">
         Nueva conversación
       </NavLink>
       {conversations.length > 0 && (
@@ -33,17 +33,17 @@ export function ConversationList() {
           onChange={(event) => setQuery(event.target.value)}
         />
       )}
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
+      <div className="-mx-2 min-h-0 flex-1 space-y-4 overflow-y-auto px-2">
         {groups.map((group) => (
           <section key={group.label}>
             <h2 className="text-sm text-muted">{group.label}</h2>
             <ul>
               {group.conversations.map((conversation) => (
-                <li key={conversation.id} className="border-b border-line py-2">
+                <li key={conversation.id} className="py-1.5">
                   <NavLink
                     to={`/c/${conversation.id}`}
                     className={({ isActive }) =>
-                      `block truncate no-underline ${isActive ? 'font-semibold' : 'text-ink'}`
+                      `-mx-2 block truncate rounded-xl px-2 py-1.5 text-ink no-underline ${isActive ? 'bg-raised font-semibold' : ''}`
                     }
                   >
                     {conversation.title}
@@ -76,8 +76,9 @@ export function ConversationList() {
         ))}
         {query && groups.length === 0 && <p className="text-muted">Ningún título coincide.</p>}
       </div>
-      <div className="flex gap-4">
+      <div className="flex flex-wrap justify-between gap-x-2 text-sm">
         <NavLink to="/instrucciones">Instrucciones</NavLink>
+        <NavLink to="/apariencia">Apariencia</NavLink>
         <NavLink to="/datos">Tus datos</NavLink>
       </div>
 

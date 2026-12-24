@@ -16,12 +16,15 @@ export function Shell() {
 
   return (
     <div className="flex h-dvh">
-      <aside className="hidden w-72 shrink-0 flex-col border-r border-line p-4 md:flex">
+      <aside className="my-3 ml-3 hidden w-72 shrink-0 flex-col rounded-[1.75rem] bg-surface p-4 md:flex">
         <ConversationList />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         {notice && (
-          <div role="alert" className="flex items-center justify-between gap-4 border-b border-line p-4">
+          <div
+            role="alert"
+            className="mx-3 mt-3 flex items-center justify-between gap-4 rounded-3xl bg-surface py-2 pr-2 pl-5"
+          >
             <p className="text-danger">{notice}</p>
             <button type="button" className="button" onClick={dismissNotice}>
               Cerrar

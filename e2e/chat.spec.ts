@@ -78,14 +78,15 @@ test('enseña el razonamiento aparte, mientras llega y después de recargar', as
   await connect(page, { model: 'demo-piensa' });
   await ask(page, 'Hola');
   await expect(page.getByText('Razonando…')).toBeVisible();
-  await page.getByText('Razonamiento', { exact: true }).click();
-  await expect(page.getByText('La persona saluda.')).toBeVisible();
+  await page.getByRole('button', { name: 'Razonamiento' }).click();
+  const panel = page.getByRole('region', { name: 'Razonamiento' });
+  await expect(panel).toContainText('La persona saluda.');
   await expect(replyEnd(page)).toBeVisible();
   await expect(page.getByText('Razonando…')).toBeHidden();
 
   await page.reload();
   await expect(replyEnd(page)).toBeVisible();
-  await expect(page.getByText('La persona saluda.')).toBeHidden();
-  await page.getByText('Razonamiento', { exact: true }).click();
-  await expect(page.getByText('Le contesto con otro saludo.')).toBeVisible();
+  await expect(panel).toBeHidden();
+  await page.getByRole('button', { name: 'Razonamiento' }).click();
+  await expect(panel).toContainText('Le contesto con otro saludo.');
 });

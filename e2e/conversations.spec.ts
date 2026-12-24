@@ -31,7 +31,7 @@ test('una respuesta sigue llegando a su conversación aunque se mire otra', asyn
   await expect(page.getByText('Hola.')).toBeVisible();
 
   await page.getByRole('link', { name: 'Nueva conversación' }).click();
-  await expect(page.getByText('Escribe tu primera pregunta.')).toBeVisible();
+  await expect(page.getByText('Tu pregunta es la mitad')).toBeVisible();
   await expect(page.getByText('Hola.')).toBeHidden();
 
   await page.getByRole('link', { name: 'La lenta', exact: true }).click();
@@ -59,7 +59,7 @@ test('renombra, busca y borra, también mientras responde', async ({ page }) => 
 
   await remove.click();
   await page.getByRole('dialog').getByRole('button', { name: 'Borrar' }).click();
-  await expect(page.getByText('Escribe tu primera pregunta.')).toBeVisible();
+  await expect(page.getByText('Tu pregunta es la mitad')).toBeVisible();
   await page.reload();
   await expect(page.getByRole('link', { name: 'Índices' })).toHaveCount(0);
 });

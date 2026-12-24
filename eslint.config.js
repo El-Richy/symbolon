@@ -13,6 +13,7 @@ export default defineConfig(
     extends: [reactHooks.configs.flat.recommended],
     languageOptions: { globals: globals.browser },
   },
+  { files: ['public/*.js'], languageOptions: { globals: globals.browser } },
   {
     // src/core es lógica pura: se prueba sin navegador y no depende del resto de la app.
     files: ['src/core/**/*.ts'],

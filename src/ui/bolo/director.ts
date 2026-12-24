@@ -1,0 +1,375 @@
+import { phaseOf, type Answer } from '../../core/turn';
+import { Bolo, FEET_BELOW_CENTER, type Point } from './Bolo';
+import { workingPose } from './poses';
+
+/** Segundos sin que pase nada hasta que Bolo se duerme y la animación para. */
+const SLEEPY = 14;
+const CHEER = 1.7;
+/** Lo que se queda junto a un fallo antes de volver al cuadro. */
+const SULK = 6;
+const BIG_PASTE = 60;
+
+interface Stage {
+  /** La pantalla del chat. Todas las posiciones se miden desde su esquina. */
+  main: HTMLElement;
+  /** Capa fija, sobre el cuadro de texto. */
+  dockLayer: HTMLElement;
+  /** Capa que se desplaza con la conversación. */
+  flowLayer: HTMLElement;
+  lights: HTMLElement[];
+  /** El dibujo de Bolo, o `null` si la persona prefiere no verlo. */
+  figure: HTMLElement | null;
+}
+
+type Place = 'dock' | 'answer' | 'aside';
+
+/**
+ * Lleva la luz, y a Bolo si está, a donde hay que mirar: el cuadro de texto cuando te toca a
+ * ti y la respuesta cuando le toca al modelo. En cada paso mira en qué va la respuesta y
+ * decide; no lleva la cuenta de lo que pasó antes, así que no se descuadra.
+ */
+export class Director {
+  private readonly stage: Stage;
+  private readonly bolo: Bolo | null;
+  private readonly motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  private readonly events = new AbortController();
+  private answer: Answer | undefined;
+  private place: Place = 'dock';
+  /** Hay una respuesta nueva que ver, aunque ya haya terminado: un fallo puede llegar al instante. */
+  private due = false;
+  /** Segundos en el sitio actual. */
+  private settled = 0;
+  private working = 0;
+  private quiet = 0;
+  private words = 0;
+  private typed = 0;
+  private light: Point | null = null;
+  private pointer: Point | null = null;
+  private pointerFor = 0;
+  private caretFor = 0;
+  private frame = 0;
+  private last = 0;
+
+  constructor(stage: Stage) {
+    this.stage = stage;
+    const { main, figure } = stage;
+    const { signal } = this.events;
+    this.bolo = figure && new Bolo(figure, () => this.motion.matches, signal);
+    if (figure && this.bolo) {
+      stage.dockLayer.append(figure);
+      this.bolo.spot = this.dockSpot;
+      this.bolo.onTouch = () => this.wake();
+    }
+    main.addEventListener('input', () => this.handleInput(), { signal });
+    main.addEventListener('focusin', () => this.wake(), { signal });
+    main.addEventListener('pointerdown', (event) => this.handlePointer(event), { signal, passive: true });
+    main.addEventListener('pointermove', (event) => this.handlePointer(event), { signal, passive: true });
+    main.addEventListener('scroll', () => this.run(), { signal, passive: true, capture: true });
+    window.addEventListener('resize', () => this.run(), { signal });
+    this.run();
+  }
+
+  /** La última respuesta de la conversación, cada vez que cambia. */
+  follow(answer: Answer | undefined) {
+    if (answer && answer.id === this.answer?.id) {
+      const news =
+        answer.text.length + answer.reasoning.length - this.answer.text.length - this.answer.reasoning.length;
+      if (news > 0) {
+        this.bolo?.excite(Math.min(0.4, news / 15));
+        this.lightLeaf(answer);
+      }
+    } else {
+      this.working = 0;
+      this.due = answer?.status === 'streaming';
+    }
+    this.answer = answer;
+    this.run();
+  }
+
+  stop() {
+    this.events.abort();
+    cancelAnimationFrame(this.frame);
+  }
+
+  private wake() {
+    this.quiet = 0;
+    if (this.bolo?.pose === 'sleep') {
+      this.bolo.pose = 'sit';
+      this.bolo.bounce();
+    }
+    this.run();
+  }
+
+  private handleInput() {
+    const length = this.draft.length;
+    if (length - this.typed > BIG_PASTE) this.bolo?.startle();
+    this.typed = length;
+    this.caretFor = 1.6;
+    this.bolo?.excite(0.4);
+    this.wake();
+  }
+
+  private get draft() {
+    return this.stage.main.querySelector('textarea')?.value ?? '';
+  }
+
+  private handlePointer(event: PointerEvent) {
+    this.pointer = [event.clientX, event.clientY];
+    this.pointerFor = 1.4;
+    this.wake();
+  }
+
+  private run() {
+    if (this.frame) return;
+    this.last = performance.now();
+    this.frame = requestAnimationFrame(this.tick);
+  }
+
+  private readonly tick = (now: number) => {
+    // Al volver de otra pestaña pasó mucho tiempo: se sigue como si nada.
+    const seconds = Math.min(0.033, Math.max(0.001, (now - this.last) / 1000));
+    this.last = now;
+    this.quiet += seconds;
+    this.settled += seconds;
+    this.working += seconds;
+    this.pointerFor -= seconds;
+    this.caretFor -= seconds;
+
+    if (this.bolo && !this.bolo.jumping) this.decide(this.bolo);
+    if (this.bolo) {
+      this.bolo.gaze = this.gazeFor(this.bolo);
+      this.bolo.step(seconds);
+    }
+    const lit = this.moveLight(seconds);
+    const still = lit && (this.bolo ? this.bolo.calm : !this.streaming);
+    this.frame = still ? 0 : requestAnimationFrame(this.tick);
+  };
+
+  private get streaming() {
+    return this.answer?.status === 'streaming';
+  }
+
+  private decide(bolo: Bolo) {
+    const { answer } = this;
+    const phase = answer && phaseOf(answer);
+
+    const strip = this.strip();
+    if (strip && (this.due || (this.streaming && this.place !== 'answer'))) return this.goToAnswer(bolo);
+    if (strip && this.streaming) {
+      const pose = workingPose(phase!, this.working);
+      if (pose === 'join' && bolo.pose !== 'join') {
+        bolo.pose = pose;
+        bolo.jump(this.answerSpot, { seconds: 0.4, height: 30, spins: 0, onLand: () => this.flash() });
+      }
+      bolo.pose = pose;
+      return;
+    }
+
+    if (this.place === 'dock') {
+      if (this.quiet > SLEEPY && !this.draft) bolo.pose = 'sleep';
+      return;
+    }
+    if (!strip) return this.goToDock(bolo);
+    if (this.place === 'aside') {
+      if (this.settled > CHEER) this.goToDock(bolo);
+    } else if (phase === 'failed') {
+      if (bolo.pose !== 'fail') {
+        bolo.pose = 'fail';
+        bolo.bounce();
+        this.settled = 0;
+      } else if (this.settled > SULK || this.caretFor > 0) this.goToDock(bolo);
+    } else if (phase === 'done' && !this.motion.matches) {
+      this.markStrip(false);
+      this.place = 'aside';
+      bolo.pose = 'cheer';
+      bolo.spot = this.asideSpot;
+      bolo.jump(this.asideSpot, { seconds: 0.45, height: 26, spins: 0, onLand: () => (this.settled = 0) });
+    } else {
+      this.goToDock(bolo);
+    }
+  }
+
+  private goToAnswer(bolo: Bolo) {
+    this.moveTo(this.stage.dockLayer, bolo);
+    this.markStrip(true);
+    this.place = 'answer';
+    this.due = false;
+    this.quiet = 0;
+    this.caretFor = 0;
+    bolo.pose = 'wait';
+    const landing = (): Point => {
+      const [x, y] = this.answerSpot();
+      const [dx, dy] = this.layerOffset();
+      return [x + dx, y + dy];
+    };
+    bolo.jump(landing, {
+      seconds: 0.95,
+      height: 60,
+      spins: 2,
+      onLand: () => {
+        // Desde aquí se desplaza con la conversación, sin tener que perseguirla.
+        this.moveTo(this.stage.flowLayer, bolo);
+        bolo.spot = this.answerSpot;
+      },
+    });
+  }
+
+  private goToDock(bolo: Bolo) {
+    this.moveTo(this.stage.dockLayer, bolo);
+    this.markStrip(false);
+    this.place = 'dock';
+    this.quiet = 0;
+    bolo.pose = 'sit';
+    bolo.spot = this.dockSpot;
+    bolo.jump(this.dockSpot, { seconds: 0.75, height: 46 });
+  }
+
+  /** Cambia de capa sin que se note: mismo punto de la pantalla, otras coordenadas. */
+  private moveTo(layer: HTMLElement, bolo: Bolo) {
+    const { figure, flowLayer } = this.stage;
+    if (!figure || figure.parentElement === layer) return;
+    const [dx, dy] = this.layerOffset();
+    const sign = layer === flowLayer ? -1 : 1;
+    bolo.x += sign * dx;
+    bolo.y += sign * dy;
+    layer.append(figure);
+  }
+
+  /** De las coordenadas de la conversación a las de la pantalla. */
+  private layerOffset(): Point {
+    const main = this.stage.main.getBoundingClientRect();
+    const flow = this.stage.flowLayer.getBoundingClientRect();
+    return [flow.left - main.left, flow.top - main.top];
+  }
+
+  private strip(): HTMLElement | null {
+    return this.answer ? this.stage.main.querySelector(`[data-strip="${this.answer.id}"]`) : null;
+  }
+
+  /** Mientras Bolo hace de mitad naranja, la ficha esconde la suya. */
+  private markStrip(here: boolean) {
+    for (const strip of this.stage.main.querySelectorAll<HTMLElement>('[data-bolo]')) {
+      delete strip.dataset.bolo;
+      delete strip.dataset.leaf;
+    }
+    if (here) this.strip()?.setAttribute('data-bolo', '');
+  }
+
+  /** Cada palabra enciende una hoja de la rama. */
+  private lightLeaf(answer: Answer) {
+    const strip = this.strip();
+    if (!strip) return;
+    if (phaseOf(answer) === 'writing') strip.dataset.leaf = String(this.words++ % 5);
+    else delete strip.dataset.leaf;
+  }
+
+  private flash() {
+    if (this.motion.matches) return;
+    this.strip()
+      ?.querySelector('[data-flash]')
+      ?.animate(
+        [
+          { opacity: 0.9, transform: 'scale(.85)' },
+          { opacity: 0, transform: 'scale(1.9)' },
+        ],
+        { duration: 600, easing: 'ease-out' },
+      );
+  }
+
+  private readonly dockSpot = (): Point => {
+    const main = this.stage.main.getBoundingClientRect();
+    const box = this.stage.main.querySelector('[data-dock]')?.getBoundingClientRect();
+    return box ? [box.left - main.left + box.width * 0.2, box.top - main.top + 1] : [0, 0];
+  };
+
+  /** Encima de la mitad naranja de la ficha, en coordenadas de la conversación. */
+  private readonly answerSpot = (): Point => {
+    const coin = this.strip()?.querySelector('.coin')?.getBoundingClientRect();
+    if (!coin) return [this.bolo?.x ?? 0, this.bolo?.y ?? 0];
+    const flow = this.stage.flowLayer.getBoundingClientRect();
+    return [
+      coin.left - flow.left + coin.width / 2,
+      coin.top - flow.top + coin.height / 2 + FEET_BELOW_CENTER,
+    ];
+  };
+
+  /** Después del nombre del modelo, para no taparlo. */
+  private readonly asideSpot = (): Point => {
+    const [, y] = this.answerSpot();
+    const strip = this.strip()?.getBoundingClientRect();
+    const label = this.strip()?.querySelector('[data-label]')?.getBoundingClientRect();
+    if (!strip || !label) return this.answerSpot();
+    const flow = this.stage.flowLayer.getBoundingClientRect();
+    return [Math.min(label.right + 44, strip.right - 26) - flow.left, y];
+  };
+
+  /** Sigue lo que se escribe: tú, el modelo o el puntero. */
+  private gazeFor(bolo: Bolo): Point | null {
+    const target =
+      bolo.pose === 'join'
+        ? this.pen()
+        : this.caretFor > 0
+          ? this.caret()
+          : this.pointerFor > 0
+            ? this.pointer
+            : null;
+    if (!target) return null;
+    const layer = this.stage.figure?.parentElement?.getBoundingClientRect();
+    return layer ? [target[0] - layer.left - bolo.x, target[1] - layer.top - bolo.y] : null;
+  }
+
+  /** Dónde va escribiendo el modelo. */
+  private pen(): Point | null {
+    const last = this.strip()?.parentElement?.querySelector('.markdown > :last-child');
+    if (!last) return null;
+    const end = document.createRange();
+    end.selectNodeContents(last);
+    const line = [...end.getClientRects()].at(-1);
+    return line ? [line.right, line.bottom] : null;
+  }
+
+  /** Dónde va escribiendo la persona, más o menos: el navegador no lo dice. */
+  private caret(): Point | null {
+    const box = this.stage.main.querySelector('textarea');
+    if (!box) return null;
+    const { left, right, bottom, width } = box.getBoundingClientRect();
+    const line = box.value.slice(0, box.selectionStart).split('\n').at(-1) ?? '';
+    const LETTER = 8.2;
+    return [Math.min(right, left + ((line.length * LETTER) % width)), bottom - 20];
+  }
+
+  /** Acerca la luz a su sitio. Devuelve si ya llegó. */
+  private moveLight(seconds: number): boolean {
+    const { bolo } = this;
+    const [x, y] = this.lightTarget();
+    const from = this.light ?? [x, y];
+    const ease = this.motion.matches ? 1 : Math.min(1, seconds * (bolo?.jumping ? 9 : 4));
+    this.light = [from[0] + (x - from[0]) * ease, from[1] + (y - from[1]) * ease];
+    const energy = bolo?.liveliness ?? 0.5;
+    const asleep = bolo?.pose === 'sleep';
+    const failed = this.answer?.status === 'failed' && bolo?.pose === 'fail';
+    const strength = [asleep ? 0.35 : 0.72 + 0.28 * energy, asleep || failed ? 0.15 : 0.5 + 0.5 * energy];
+    this.stage.lights.forEach((light, index) => {
+      light.style.transform = `translate(${this.light![0].toFixed(1)}px, ${this.light![1].toFixed(1)}px)`;
+      light.style.opacity = strength[index]!.toFixed(2);
+    });
+    return Math.hypot(x - this.light[0], y - this.light[1]) < 0.5;
+  }
+
+  private lightTarget(): Point {
+    const main = this.stage.main.getBoundingClientRect();
+    const middle = (element: Element | null | undefined): Point => {
+      if (!element) return [main.width / 2, main.height];
+      const box = element.getBoundingClientRect();
+      return [box.left - main.left + box.width / 2, box.top - main.top + box.height / 2];
+    };
+    const { bolo } = this;
+    if (bolo && (bolo.jumping || this.place !== 'dock')) {
+      const [dx, dy] =
+        this.stage.figure?.parentElement === this.stage.flowLayer ? this.layerOffset() : [0, 0];
+      return [bolo.x + dx, bolo.y + dy - 30];
+    }
+    if (!bolo && this.streaming) return middle(this.strip()?.querySelector('.coin'));
+    return middle(this.stage.main.querySelector('[data-dock]'));
+  }
+}

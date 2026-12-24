@@ -28,3 +28,9 @@ Para cada decisión: qué opciones había, cuál elegí, por qué, y qué cambia
 - **El panel enseña el informe guardado con la respuesta, no un cálculo nuevo.** _Por qué:_ pendiente.
 - **Si el mensaje no cabe, no se envía ni se recorta.** _Por qué:_ pendiente.
 - **El razonamiento se enseña y se guarda, pero no se reenvía al modelo.** _Por qué:_ pendiente.
+
+## Etapa 4. Acabado y publicación
+
+- **La mascota se mueve con lo que pasa en el chat.** _Por qué:_ Quería algo más interactivo y más inteligente, no una animación y ya.
+- **El naranja es lo tuyo y el petróleo, lo del modelo.** _Por qué:_ pendiente.
+- **La mascota se puede quitar.** _Por qué:_ pendiente.

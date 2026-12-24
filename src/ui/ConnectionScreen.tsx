@@ -6,6 +6,7 @@ import { parseProviderUrl } from '../core/url';
 import { PROVIDERS } from '../providers/catalog';
 import { listModels, type Model } from '../providers/client';
 import { formatCount } from '../core/format';
+import { Page } from './Page';
 
 export function ConnectionScreen() {
   const connections = useChatStore((state) => state.connections);
@@ -99,14 +100,11 @@ export function ConnectionScreen() {
   };
 
   return (
-    <main className="mx-auto max-w-xl space-y-6 p-4">
-      <header className="space-y-2">
-        <h1 className="text-xl font-semibold">Conecta un modelo</h1>
-        <p className="text-muted">
-          Symbolon habla directamente con el proveedor que elijas. Tu clave solo se le envía a él. Se guarda
-          en este navegador, sin cifrar: no la dejes en un equipo compartido.
-        </p>
-      </header>
+    <Page title="Conecta un modelo" back={active !== undefined} className="space-y-6">
+      <p className="text-muted">
+        Symbolon habla directamente con el proveedor que elijas. Tu clave solo se le envía a él. Se guarda en
+        este navegador, sin cifrar: no la dejes en un equipo compartido.
+      </p>
       <form className="space-y-4" onSubmit={handleSubmit}>
         <label className="block space-y-1">
           <span>Proveedor</span>
@@ -223,6 +221,6 @@ export function ConnectionScreen() {
           )}
         </div>
       </form>
-    </main>
+    </Page>
   );
 }

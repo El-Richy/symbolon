@@ -28,7 +28,7 @@ export function Dialog({ title, confirmLabel, destructive = false, onConfirm, on
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-xl border border-line bg-surface p-5 text-ink"
+      className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-[1.75rem] bg-surface p-6 text-ink"
       onClose={() => {
         // En desarrollo, React monta dos veces: el primer cierre llega con el diálogo ya reabierto.
         if (!ref.current?.open) onClose();

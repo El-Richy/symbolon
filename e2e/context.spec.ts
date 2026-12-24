@@ -34,7 +34,7 @@ test('avisa de lo que no cabe y enseña justo lo que se envió', async ({ page }
 
   // También después de recargar: el informe se guarda con la respuesta.
   await page.reload();
-  await page.getByText('Qué vio el modelo').last().click();
+  await page.getByRole('button', { name: 'Qué vio el modelo' }).last().click();
   await expect(page.getByText('el proveedor contó 321')).toBeVisible();
   await expect(
     page.getByText('Respuesta: 60, de ellos 40 de razonamiento (el texto no está disponible)'),
@@ -42,7 +42,7 @@ test('avisa de lo que no cabe y enseña justo lo que se envió', async ({ page }
   await expect(page.getByText('No cabía: Primera')).toBeVisible();
   expect(messages[0]?.content).toBe('Responde en verso.');
   expect(messages.map(({ content }) => content).join()).not.toContain('Primera');
-  expect(await page.locator('details dd').allTextContents()).toEqual(messages.map(({ content }) => content));
+  expect(await page.locator('dd').allTextContents()).toEqual(messages.map(({ content }) => content));
 });
 
 test('un mensaje que no cabe no se envía ni se pierde', async ({ page }) => {
