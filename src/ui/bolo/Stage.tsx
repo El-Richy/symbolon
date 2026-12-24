@@ -23,14 +23,16 @@ export function Stage({ main, flow, answer }: Props) {
   });
   const lights = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
+  const behind = useRef<HTMLDivElement>(null);
   const director = useRef<Director>(null);
 
   useEffect(() => {
-    if (!main.current || !flow.current || !dock.current || !lights.current) return;
+    if (!main.current || !flow.current || !dock.current || !behind.current || !lights.current) return;
     const current = new Director({
       main: main.current,
       flowLayer: flow.current,
       dockLayer: dock.current,
+      behindLayer: behind.current,
       lights: [...lights.current.children] as HTMLElement[],
       figure: mascot ? figure : null,
     });
@@ -49,6 +51,7 @@ export function Stage({ main, flow, answer }: Props) {
         <div className="light light-wide" />
         <div className="light light-near" />
       </div>
+      <div ref={behind} data-behind className="pointer-events-none absolute inset-0 z-5" aria-hidden="true" />
       <div ref={dock} className="pointer-events-none absolute inset-0 z-15" aria-hidden="true" />
       {mascot && createPortal(<BoloFigure />, figure)}
     </>

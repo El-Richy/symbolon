@@ -8,12 +8,16 @@ const CHEER = 1.7;
 /** Lo que se queda junto a un fallo antes de volver al cuadro. */
 const SULK = 6;
 const BIG_PASTE = 60;
+/** Cuánto se agacha detrás del cuadro: solo asoma los ojos. */
+const DUCK = 25;
 
 interface Stage {
   /** La pantalla del chat. Todas las posiciones se miden desde su esquina. */
   main: HTMLElement;
   /** Capa fija, sobre el cuadro de texto. */
   dockLayer: HTMLElement;
+  /** Igual, pero por detrás del cuadro. */
+  behindLayer: HTMLElement;
   /** Capa que se desplaza con la conversación. */
   flowLayer: HTMLElement;
   lights: HTMLElement[];
@@ -35,6 +39,8 @@ export class Director {
   private readonly events = new AbortController();
   private answer: Answer | undefined;
   private place: Place = 'dock';
+  /** Queda texto por leer debajo: Bolo se agacha para no taparlo. */
+  private ducking = false;
   /** Hay una respuesta nueva que ver, aunque ya haya terminado: un fallo puede llegar al instante. */
   private due = false;
   /** Segundos en el sitio actual. */
@@ -166,6 +172,7 @@ export class Director {
     }
 
     if (this.place === 'dock') {
+      if (this.textBelow() !== this.ducking) return this.duck(bolo);
       if (this.quiet > SLEEPY && !this.draft) bolo.pose = 'sleep';
       return;
     }
@@ -221,17 +228,36 @@ export class Director {
     this.quiet = 0;
     bolo.pose = 'sit';
     bolo.spot = this.dockSpot;
+    this.ducking = false;
     bolo.jump(this.dockSpot, { seconds: 0.75, height: 46 });
+  }
+
+  private duck(bolo: Bolo) {
+    this.ducking = !this.ducking;
+    this.quiet = 0;
+    this.moveTo(this.ducking ? this.stage.behindLayer : this.stage.dockLayer, bolo);
+    bolo.pose = 'sit';
+    bolo.jump(this.dockSpot, { seconds: 0.35, height: 10, spins: 0 });
+  }
+
+  private textBelow(): boolean {
+    const scroller = this.stage.flowLayer.closest('.chat-scroll');
+    if (!scroller) return false;
+    const left = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+    // Con margen, para que no dude si se deja la página justo en el límite.
+    return left > (this.ducking ? 8 : 40);
   }
 
   /** Cambia de capa sin que se note: mismo punto de la pantalla, otras coordenadas. */
   private moveTo(layer: HTMLElement, bolo: Bolo) {
     const { figure, flowLayer } = this.stage;
     if (!figure || figure.parentElement === layer) return;
-    const [dx, dy] = this.layerOffset();
-    const sign = layer === flowLayer ? -1 : 1;
-    bolo.x += sign * dx;
-    bolo.y += sign * dy;
+    if (layer === flowLayer || figure.parentElement === flowLayer) {
+      const [dx, dy] = this.layerOffset();
+      const sign = layer === flowLayer ? -1 : 1;
+      bolo.x += sign * dx;
+      bolo.y += sign * dy;
+    }
     layer.append(figure);
   }
 
@@ -279,7 +305,9 @@ export class Director {
   private readonly dockSpot = (): Point => {
     const main = this.stage.main.getBoundingClientRect();
     const box = this.stage.main.querySelector('[data-dock]')?.getBoundingClientRect();
-    return box ? [box.left - main.left + box.width * 0.2, box.top - main.top + 1] : [0, 0];
+    return box
+      ? [box.left - main.left + box.width * 0.2, box.top - main.top + (this.ducking ? DUCK : 1)]
+      : [0, 0];
   };
 
   /** Encima de la mitad naranja de la ficha, en coordenadas de la conversación. */

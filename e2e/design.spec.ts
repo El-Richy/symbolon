@@ -32,6 +32,22 @@ test('Bolo vuelve si se cancela, y se queda junto a un fallo', async ({ page }) 
   await expect(boloIsDown(page)).toHaveCount(1);
 });
 
+test('Bolo se agacha si tapa texto por leer', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await connect(page, { model: 'demo-chico' });
+  await ask(page, 'Hola');
+  await expect(replyEnd(page)).toBeVisible();
+  await expect(boloIsDown(page)).toHaveCount(1);
+  const ducking = page.locator('[data-behind] .bolo-host');
+  await expect(ducking).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Qué vio el modelo' }).click();
+  await expect(ducking).toHaveCount(1);
+  await page.getByText('Texto enviado').hover();
+  await page.mouse.wheel(0, 5_000);
+  await expect(ducking).toHaveCount(0);
+});
+
 test('se puede quitar a Bolo y elegir el tema, y se recuerda', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await connect(page);
