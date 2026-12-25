@@ -20,6 +20,7 @@ En la antigua Grecia, un _symbolon_ era una ficha partida en dos: cada persona g
 
 - Hace la misma pregunta a dos o tres modelos a la vez, para comparar.
 - Chatea con OpenRouter, OpenAI, Groq, Mistral, DeepSeek, Gemini, Cerebras o un modelo en tu propio equipo.
+- Agrupa conversaciones en proyectos, con sus instrucciones y sus archivos: PDF, Word, imágenes y texto.
 - Guarda, busca, renombra, exporta e importa conversaciones.
 - Enseña el razonamiento del modelo mientras llega, si el proveedor lo entrega.
 - Funciona en el teléfono y se puede instalar como app. Tiene tema claro y oscuro.
@@ -29,14 +30,28 @@ En la antigua Grecia, un _symbolon_ era una ficha partida en dos: cada persona g
 Un modelo no recuerda nada: en cada mensaje hay que volver a mandarle la conversación, y solo admite una cantidad limitada de texto, que se mide en tokens. Symbolon reparte ese espacio así:
 
 1. Aparta sitio para la respuesta: un cuarto del total, hasta 4.096 tokens.
-2. Pone tus instrucciones generales y tu mensaje. Si no caben, avisa y no envía nada.
-3. Llena lo que queda con los turnos más recientes, siempre enteros. Al llegar a uno que no cabe, para: así no quedan huecos en medio.
+2. Pone tus instrucciones y tu mensaje. Si no caben, avisa y no envía nada.
+3. En un proyecto, añade sus archivos, o las partes que hacen falta.
+4. Llena lo que queda con los turnos más recientes, siempre enteros. Al llegar a uno que no cabe, para: así no quedan huecos en medio.
 
 Si algún turno se queda fuera, lo dice junto a la respuesta. En **Qué vio** están el reparto, lo que se omitió y el texto enviado.
 
 Algunos modelos razonan antes de responder. Si el proveedor entrega ese texto, está en **Razonamiento**, debajo de la respuesta. Se guarda con ella, pero no se le reenvía al modelo.
 
 Los tokens son una **estimación**, porque cada modelo cuenta a su manera. Tira a contar de más: en español, alrededor de un 30 %. Si el proveedor da la cuenta real, aparece al lado.
+
+## Proyectos y archivos
+
+Un proyecto junta conversaciones que comparten instrucciones y archivos. Los archivos se leen en tu navegador y van con cada pregunta, no con el mensaje en que los subiste. Por eso no desaparecen cuando la conversación se alarga y empieza a recortarse.
+
+Si caben, van enteros. Si no, Symbolon los parte en fragmentos de unos párrafos y envía los que comparten palabras con tu pregunta, hasta 16.000 tokens. Usa BM25, el método clásico de los buscadores: una palabra cuenta más cuanto más rara es. No cuesta otra llamada, pero busca palabras y no significados: si preguntas por «coche», no encuentra «automóvil».
+
+Cuando un modelo no leyó un archivo entero, se dice junto a la respuesta. En **Qué vio** está qué parte entró de cada uno y el texto exacto.
+
+- Hasta 20 archivos por proyecto, de 20 MB y un millón de caracteres cada uno, y tres millones entre todos.
+- Hasta 4 imágenes, reducidas a 1.280 píxeles, porque van enteras en cada pregunta. Si el modelo no las admite, se avisa.
+- Un PDF escaneado no tiene texto que leer: hay que subirlo como imagen.
+- Al borrar un proyecto se borran sus archivos, pero no sus conversaciones.
 
 ## Comparar
 
@@ -58,16 +73,16 @@ No son animaciones grabadas: se mueve con tus teclas y con las palabras que van 
 
 ## Dónde quedan tus datos
 
-Todo se guarda en tu navegador: las conversaciones, los borradores, las instrucciones y la clave. Symbolon no tiene servidor; tus mensajes van directos al proveedor que elijas.
+Todo se guarda en tu navegador: las conversaciones, los proyectos, los archivos, los borradores, las instrucciones y la clave. Symbolon no tiene servidor; tus mensajes van directos al proveedor que elijas.
 
 - La clave se guarda **sin cifrar**. Cifrarla con otra clave guardada en el mismo sitio no protegería nada. Lo que la protege es que la app no ejecuta código ajeno. No la dejes en un equipo compartido.
-- Si borras los datos del navegador, se pierde todo. Exporta una copia de vez en cuando: lleva las conversaciones y lo que vio el modelo en cada respuesta, incluidas tus instrucciones. Nunca las claves.
+- Si borras los datos del navegador, se pierde todo. Exporta una copia de vez en cuando: lleva las conversaciones, los proyectos con sus archivos y lo que vio el modelo en cada respuesta, incluidas tus instrucciones. Nunca las claves.
 
 ## Límites
 
 - Necesita la clave de un proveedor, y lo que cueste lo cobra él.
 - No sincroniza entre equipos. Para pasar de uno a otro, exporta e importa.
-- Solo envía texto: todavía no admite archivos ni imágenes.
+- Los archivos son de un proyecto: no se pueden adjuntar a un mensaje suelto.
 - El tamaño de contexto se rellena solo si el proveedor lo informa. Si no, se supone uno pequeño y lo puedes cambiar.
 - Algunos proveedores, como NVIDIA, no permiten llamadas desde el navegador. A muchos de sus modelos se llega por OpenRouter.
 - Con una clave real está probado en OpenRouter. Los demás usan la misma API, pero falta confirmarlo uno por uno.
@@ -113,6 +128,7 @@ sudo tailscale serve --bg --https=8102 /ruta/a/symbolon
 ```
 src/core/        Lógica pura: no importa React ni usa el navegador
 src/providers/   Proveedores y cliente: streaming, cancelar y tiempos límite
+src/files/       Lectura de archivos: PDF, Word, imágenes y texto
 src/storage/     Lo que se guarda en el navegador
 src/chat/        Estado de las conversaciones
 src/ui/          Componentes y pantallas
@@ -123,7 +139,6 @@ docs/            Decisiones del proyecto
 
 ## Después
 
-- Proyectos, con sus instrucciones y archivos.
 - Memoria entre conversaciones, guardada también en el navegador.
 
 ## Licencia
