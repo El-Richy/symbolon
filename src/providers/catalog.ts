@@ -50,5 +50,12 @@ export const PROVIDERS: ProviderOption[] = [
     baseUrl: 'https://api.cerebras.ai/v1',
     keysUrl: 'https://cloud.cerebras.ai',
   },
+  // A prueba: el 25 dic 2026, sin clave, NVIDIA no daba permiso para leer sus respuestas.
+  {
+    id: 'nvidia',
+    label: 'NVIDIA NIM',
+    baseUrl: 'https://integrate.api.nvidia.com/v1',
+    keysUrl: 'https://build.nvidia.com/settings/api-keys',
+  },
   { id: 'custom', label: 'Otro, o un modelo en este equipo', baseUrl: '' },
 ];
