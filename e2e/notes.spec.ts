@@ -33,7 +33,10 @@ test('anota un dato, lo usa en otra conversación y se puede deshacer', async ({
   const requesting = page.waitForRequest('**/chat/completions');
   await ask(page, '¿Cómo instalo un editor de video?');
   expect((await requesting).postData()).toContain('- Uso Linux Mint');
-  await expect(page.getByText('Le conté al modelo: «Uso Linux Mint».')).toBeVisible();
+  const told = page.getByText('Le conté al modelo: «Uso Linux Mint».');
+  await expect(told).toBeVisible();
+  // Un aviso se va solo, y no vuelve.
+  await expect(told).toHaveCount(0, { timeout: 15_000 });
   await expect(replyEnd(page)).toBeVisible();
   await page.getByRole('button', { name: 'Qué vio el modelo' }).click();
   await expect(
@@ -122,6 +125,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.getByRole('button', { name: 'Sí', exact: true })).toBeInViewport({ ratio: 1 });
     await expect(replyEnd(page)).toBeVisible();
     await check();
+    await page.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page.getByText('¿Me guardo')).toHaveCount(0);
     await page.goto('/#/memoria');
     await expect(page.getByRole('heading', { name: 'Por confirmar' })).toBeVisible();
     await check();

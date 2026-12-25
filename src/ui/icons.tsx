@@ -73,3 +73,9 @@ export const StopIcon = () => (
     <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
   </Icon>
 );
+
+export const CloseIcon = () => (
+  <Icon>
+    <path d="M7 7l10 10M17 7 7 17" />
+  </Icon>
+);

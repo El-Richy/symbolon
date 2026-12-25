@@ -147,6 +147,8 @@ interface ChatState {
   undoNote: (news: Extract<News, { type: 'saved' }>) => void;
   /** Al tocar a Bolo, dice cuánto sabe. */
   askBolo: (conversationId: string) => void;
+  /** Quita un aviso. Si era una pregunta, queda por confirmar en la memoria. */
+  closeNews: (news: News) => void;
   /** Qué acompaña a las preguntas de una conversación. Vale desde la siguiente. */
   setSending: (conversationId: string, change: Partial<Sending>) => void;
   /** Borra también sus recuerdos. Sus conversaciones se quedan, sin proyecto. */
@@ -684,6 +686,8 @@ export const useChatStore = create<ChatState>((set, get) => {
       get().forget([memory.id]);
       if (before) storeMemory(before);
     },
+
+    closeNews: (closed) => set(({ news }) => ({ news: news.filter((one) => one !== closed) })),
 
     askBolo: (conversationId) => {
       if (get().news.some((one) => one.conversationId === conversationId)) return;

@@ -13,8 +13,6 @@ const BIG_PASTE = 60;
 const DUCK = 25;
 /** Lo que mueve la boca al contar algo. */
 const TALK = 2.2;
-/** Lo que aguanta sin agacharse para que se lea algo que no pide respuesta. */
-const READ = 8;
 
 interface Stage {
   /** La pantalla del chat. Todas las posiciones se miden desde su esquina. */
@@ -55,9 +53,10 @@ export class Director {
   private asked = false;
   /** Segundos en el sitio actual. */
   private settled = 0;
-  /** Lo que le queda por hablar, y por aguantar sin agacharse. Solo corre con él en su sitio. */
+  /** Lo que le queda por mover la boca. Solo corre con él en su sitio. */
   private talking = 0;
-  private holding = 0;
+  /** Tiene un globo abierto: no se agacha, o se iría y volvería con él. */
+  private saying = false;
   private working = 0;
   private quiet = 0;
   private words = 0;
@@ -115,9 +114,8 @@ export class Director {
 
   /** Lo que tiene que decir ahora, si tiene algo. */
   speak(news: News | undefined) {
-    const asks = news?.type === 'ask' || news?.type === 'offer';
     this.talking = news ? TALK : 0;
-    this.holding = asks ? Infinity : news ? READ : 0;
+    this.saying = news !== undefined;
     this.wake();
     if (news) this.bolo?.bounce();
   }
@@ -179,10 +177,7 @@ export class Director {
       // El globo solo sale con Bolo de pie en el cuadro de texto.
       const home = this.place === 'dock' && !this.ducking && !this.bolo.jumping;
       this.stage.main.toggleAttribute('data-bolo-away', !home);
-      if (home) {
-        this.talking -= seconds;
-        this.holding -= seconds;
-      }
+      if (home) this.talking -= seconds;
     }
     const lit = this.moveLight(seconds);
     const still = lit && (this.bolo ? this.bolo.calm : !this.streaming);
@@ -211,7 +206,7 @@ export class Director {
     }
 
     if (this.place === 'dock') {
-      const hide = this.holding <= 0 && this.textBelow();
+      const hide = !this.saying && this.textBelow();
       if (hide !== this.ducking) return this.duck(bolo);
       if (this.talking > 0) bolo.pose = 'talk';
       else if (bolo.pose === 'talk') bolo.pose = 'sit';

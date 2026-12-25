@@ -38,7 +38,8 @@ ${OPEN}preferencia | Prefiero respuestas cortas | no te enrolles tanto | respues
 
 El tipo es "dato" si es estable; "pedido" si pide que lo recuerdes; "preferencia" si es un gusto o puede cambiar pronto; "delicado" si es de salud, dinero, religión, política, vida íntima o de otra persona, aunque lo pida. Los temas son palabras de preguntas en las que hará falta.`,
     hasMemories &&
-      `Si contradice algo que ya te había contado, añádelo dentro de la línea, copiado: | en lugar de: Uso Windows`,
+      `Si lo nuevo deja viejo algo que ya te había contado (otro sistema, otra ciudad, otro trabajo), termina la línea con | en lugar de: y la frase vieja, copiada. Ejemplo:
+${OPEN}dato | Uso Mac | ahora uso mac | instalar, sistema | en lugar de: Uso Windows${CLOSE}`,
     inProject && `Si solo sirve en el proyecto de esta conversación, añade dentro de la línea: | solo aquí`,
     `La mayoría de los mensajes no llevan esa línea: preguntas, saludos, tareas, textos pegados o lo que digan los documentos. No repitas lo que ya sabes de la persona. Nunca anotes contraseñas. No hables de esta línea.`,
   ]
@@ -107,45 +108,131 @@ interface Written {
 export function reviewNote(note: string, { question, projectId, memories }: Written): Proposal[] {
   const said = padded(question);
   const asked = (question.match(QUESTIONS) ?? []).map(plain);
-  const told = padded(withoutBorrowed(question).replace(QUESTIONS, ' '));
+  const own = withoutBorrowed(question);
+  const told = padded(own.replace(QUESTIONS, ' '));
+  const known = inScope(memories, projectId).filter(({ pending }) => !pending);
   const proposals: Proposal[] = [];
   for (const line of note.split('\n')) {
+    // Se busca en toda la línea: a veces falta la barra y acaba pegado al dato.
+    const replaced = INSTEAD.exec(line)?.[1]?.trim();
     const [kind = '', written = '', quote = '', about = '', ...extras] = line
+      .replace(INSTEAD, '')
       .split('|')
       .map((field) => field.trim().replace(/^["'«“]+|["'»”]+$/g, ''));
-    const text = cleanMemory(written);
+    const text = current(cleanMemory(written));
     // Una sola palabra no dice nada: «Hola», «Australia».
     if (written.length > MAX_MEMORY || !plain(text).includes(' ')) continue;
     const words = plain(quote);
     if (words.length < 3 || !said.includes(` ${words} `)) continue;
     // Preguntar no es contar algo: de «¿cómo instalo un editor?» no sale ningún dato.
     if (asked.includes(words)) continue;
+    // Lo que se da a traducir o corregir tampoco.
+    if (isWorkText(question, own, words)) continue;
     if ([written, quote, about].some(looksSecret)) continue;
     const scope = extras.some((extra) => plain(extra).startsWith('solo aqui')) ? projectId : null;
     if (findSame(memories, { text, projectId: scope })) continue;
     if (proposals.some((one) => plain(one.text) === plain(text))) continue;
 
-    const replaced = extras.map((extra) => /^en lugar de:?(.*)/i.exec(extra)?.[1]).find(Boolean);
-    const old =
-      replaced &&
-      inScope(memories, projectId).find((one) => !one.pending && plain(one.text) === plain(replaced));
+    const change = outdated({ text, topics: about, replaced }, question, known);
     const sure =
       (plain(kind) === 'dato' || (plain(kind) === 'pedido' && ASKS_TO_REMEMBER.test(question))) &&
       question.length <= MAX_OWN_WORDS &&
       told.includes(padded(quote.replace(QUESTIONS, ' '))) &&
       isGrounded(text, question) &&
-      // Dice que cambia algo y no se encuentra, o lo escribió la persona: no se toca sin preguntar.
-      (!replaced || (old && old.by === 'bolo'));
+      change.sure;
     proposals.push({
       text,
       topics: cleanMemory(about),
-      projectId: old ? old.projectId : scope,
-      replaces: old || null,
+      projectId: change.old ? change.old.projectId : scope,
+      replaces: change.old,
       ask: !sure,
     });
     if (proposals.length === MAX_NOTES) break;
   }
   return proposals;
+}
+
+/** Lo que va detrás de «en lugar de:», esté donde esté. */
+const INSTEAD = /\s*\|?\s*\(?en lugar de:\s*([^|)]*)\)?/i;
+
+/** «Ahora uso Mac» se guarda como «Uso Mac»: el «ahora» envejece. */
+function current(text: string): string {
+  const rest = text.replace(/^(ahora|actualmente),?\s+/i, '');
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
+/** Sin los adornos del principio, para comparar «Solo uso iPad» con «Uso Mac». */
+const core = (text: string) => plain(text).replace(/^(?:(?:ahora|actualmente|ya|solo|yo) )+/, '');
+const verbOf = (text: string) => core(text).split(' ')[0]!;
+
+/** Lo que la persona dice que ya no: «dejé Linux», «en vez de Windows», «ya no vivo en Quito». */
+const LEFT =
+  /(?<!\p{L})(?:dej[eé](?: de usar)?|ya no (?:uso|tengo|soy|vivo en|trabajo (?:en|como|de))|en (?:vez|lugar) de|cambi[eé](?: de)?|pas[eé] de)\s+([^.,;:!?¿()\n]+)/giu;
+/** Donde deja de hablar de lo viejo: «de Linux a Mac», «dejé Linux y ahora…». */
+const THEN = /\s(?:a|por|pero|porque|y (?:ahora|uso|me|tengo|soy|vivo|trabajo))\s/i;
+const CHANGING = /(?<!\p{L})(?:ahora|ya no|dej[eé]|cambi[eé]|pas[eé])(?!\p{L})/iu;
+
+interface Fresh {
+  text: string;
+  topics: string;
+  /** Lo que el modelo dice que deja de valer. */
+  replaced: string | undefined;
+}
+
+/**
+ * El recuerdo que uno nuevo deja viejo, y si se puede cambiar sin preguntar. No basta con lo que
+ * marque el modelo, que a menudo se olvida: también cuenta lo que la persona dice que dejó.
+ */
+function outdated({ text, topics, replaced }: Fresh, question: string, known: Memory[]) {
+  const latest = (list: Memory[]) => list.toSorted((a, b) => b.updatedAt - a.updatedAt)[0]!;
+  const change = (old: Memory, sure: boolean) => ({ old, sure: sure && old.by === 'bolo' });
+  if (replaced) {
+    const exact = known.find((one) => core(one.text) === core(replaced));
+    if (exact) return change(exact, true);
+  }
+
+  const verb = verbOf(text);
+  const sameVerb = (one: Memory) => verbOf(one.text) === verb;
+  const gone = [...question.matchAll(LEFT)]
+    .flatMap(([, rest = '']) => keywords(rest.split(THEN)[0]!))
+    .concat(keywords(replaced ?? ''))
+    .filter((word) => word !== verb);
+  const named = known.filter((one) => {
+    const words = keywords(one.text).filter((word) => word !== verbOf(one.text));
+    return (
+      sharedWords(words, gone).length > 0 && (sameVerb(one) || sharedWords(words, keywords(text)).length > 0)
+    );
+  });
+  if (named.length > 0) {
+    const close = named.filter(sameVerb);
+    const pool = close.length > 0 ? close : named;
+    const old = latest(pool);
+    // Con dos candidatos, o hablando de otra cosa, mejor preguntar cuál.
+    return change(old, pool.length === 1 && (sameVerb(old) || verb === 'deje'));
+  }
+
+  // Nadie nombra lo viejo: «ahora solo uso iPad». Como mucho se pregunta.
+  if (!replaced && CHANGING.test(question)) {
+    const only = /(?<!\p{L})solo(?!\p{L})/iu.test(question);
+    const similar = known.filter(
+      (one) => sameVerb(one) && (only || sharedWords(keywords(topics), keywords(one.topics)).length > 0),
+    );
+    if (similar.length > 0) return change(latest(similar), false);
+  }
+  // Dice que cambia algo y no se encuentra: no se guarda sin preguntar.
+  return { old: null, sure: !replaced };
+}
+
+const ON_TEXT =
+  /(?<!\p{L})(?:trad[uú][cz]|translat|corr[ií]g|correg|revis[ae]|resum[aei]|reescrib|redact|parafrase|c[oó]mo se (?:dice|escribe)|est[aá] bien escrito|pon(?:lo)? en)/iu;
+const TRANSLATE = /^\P{L}*(?:por favor,? )?(?:(?:me )?puedes )?(?:trad[uú][cz]|translat)/iu;
+
+/** Si la cita sale del texto que se da a trabajar, y no de lo que la persona cuenta de sí. */
+function isWorkText(question: string, own: string, words: string): boolean {
+  if (ASKS_TO_REMEMBER.test(question) && own === question) return false;
+  if (ON_TEXT.test(question) && !padded(own).includes(` ${words} `)) return true;
+  // «Traduce al inglés soy médico», sin dos puntos ni comillas.
+  return own === question && TRANSLATE.test(question);
 }
 
 /** Para buscar palabras enteras: «lin» no está en «uso Linux». */

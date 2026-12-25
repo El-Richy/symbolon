@@ -197,7 +197,7 @@
    * está de pie al 20 % del cuadro (ver `dockSpot` en director.ts).
    */
   .bubble {
-    @apply absolute w-max rounded-3xl border-[1.5px] border-accent bg-surface px-4 py-2.5 text-sm shadow-lg outline-none;
+    @apply absolute w-max rounded-3xl border-[1.5px] border-accent bg-surface py-2.5 pr-11 pl-4 text-sm shadow-lg outline-none;
     left: calc(20% + 1.75rem);
     bottom: calc(100% + 0.5rem);
     max-width: min(22rem, 80% - 1.75rem);
@@ -230,6 +230,19 @@
     stroke: var(--color-accent);
     stroke-width: 1.5;
     stroke-linejoin: round;
+  }
+  .bubble-close {
+    @apply absolute top-1 right-1 grid size-8 place-items-center rounded-full text-muted hover:bg-raised hover:text-ink;
+  }
+  /* La cuenta atrás de un aviso. Se para mientras se mira de cerca. */
+  .bubble-time {
+    @apply absolute inset-x-5 bottom-0 h-0.5 origin-left rounded-full bg-accent opacity-0;
+  }
+  .bubble[data-open]:is(:focus-within, .chat:not([data-bolo-away]) *) .bubble-time {
+    animation: count-down 5s linear forwards;
+  }
+  .bubble:is(:hover, :focus-visible, :has(:focus-visible)) .bubble-time {
+    animation-play-state: paused !important;
   }
   .bubble-answers {
     @apply mt-1.5 -mb-0.5 flex items-center gap-1.5;
@@ -433,6 +446,9 @@
 
   /* Dormido, lo mueve el navegador por su cuenta y el código descansa. */
   @media (prefers-reduced-motion: no-preference) {
+    .bubble-time {
+      opacity: 0.7;
+    }
     .bubble[data-open]:is(:focus-within, .chat:not([data-bolo-away]) *) {
       .word {
         animation: say 0.25s ease-out backwards;
@@ -474,6 +490,11 @@
   }
 }
 
+@keyframes count-down {
+  to {
+    scale: 0 1;
+  }
+}
 @keyframes say {
   from {
     opacity: 0;

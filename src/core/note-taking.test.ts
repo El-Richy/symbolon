@@ -147,6 +147,57 @@ test('reemplaza lo que anotó Bolo, y pregunta si lo escribió la persona', () =
   expect(change([own], 'Uso Windows')).toMatchObject({ replaces: null, ask: true });
 });
 
+const bolo = (text: string, change: Partial<Memory> = {}) => memory(text, { by: 'bolo', ...change });
+
+test('cambia lo viejo aunque el modelo no lo marque, si la persona dice qué dejó', () => {
+  const linux = bolo('Uso Linux');
+  const question = 'Ahora uso Mac, dejé Linux. ¿Cómo hago una captura?';
+  const [change] = review(line('Ahora uso Mac, dejé Linux', 'Ahora uso Mac, dejé Linux'), question, {
+    memories: [linux, bolo('Vivo en Quito')],
+  });
+  expect(change).toMatchObject({ text: 'Uso Mac, dejé Linux', replaces: linux, ask: false });
+  // Lo que escribió la persona no se toca sin preguntar.
+  const [asked] = review(line('Uso Mac', 'ahora uso Mac'), question, { memories: [memory('Uso Linux')] });
+  expect(asked).toMatchObject({ replaces: { id: 'Uso Linux' }, ask: true });
+});
+
+test('entiende «en lugar de» aunque falte la barra o no copie la frase exacta', () => {
+  const linux = bolo('Uso Linux');
+  const [change] = review(
+    'dato | Dejé Mac y Linux en lugar de: Ahora uso Linux | Dejé Mac y Linux | sistema',
+    'Dejé Mac y Linux',
+    {
+      memories: [linux],
+    },
+  );
+  expect(change).toMatchObject({ text: 'Dejé Mac y Linux', replaces: linux, ask: false });
+});
+
+test('si no se nombra lo viejo, pregunta si lo cambia', () => {
+  const mac = bolo('Uso Mac', { topics: 'sistema, captura', updatedAt: 2 });
+  const known = [bolo('Uso Windows'), mac, bolo('Tengo un gato', { topics: 'mascotas' })];
+  const [change] = review(line('Ahora solo uso iPad', 'Ahora solo uso iPad'), 'Ahora solo uso iPad', {
+    memories: known,
+  });
+  expect(change).toMatchObject({ text: 'Solo uso iPad', replaces: mac, ask: true });
+  // Mismo verbo, pero de otra cosa: es un dato más.
+  const age = line('Tengo treinta años', 'ahora tengo treinta años', { topics: 'edad' });
+  expect(review(age, 'Ahora tengo treinta años', { memories: known })[0]).toMatchObject({ replaces: null });
+});
+
+test.each([
+  'Tradúceme al inglés: soy médico y vivo en Quito',
+  'Traduce al inglés soy médico y vivo en Quito',
+  'Corrige «soy médico y vivo en Quito»',
+])('de «%s» no se guarda ni se pregunta nada', (question) => {
+  expect(review(line('Soy médico', 'soy médico'), question)).toEqual([]);
+});
+
+test('pedir que revise algo no calla lo que la persona cuenta de sí', () => {
+  const [note] = review(line('Soy enfermera', 'soy enfermera'), 'Soy enfermera, revisa mi horario');
+  expect(note).toMatchObject({ ask: false });
+});
+
 test('lo de un proyecto se queda en él', () => {
   const note = line('Aquí usamos Postgres', 'usamos postgres', { extra: 'solo aquí' });
   const where = (projectId: string | null) =>

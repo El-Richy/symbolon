@@ -4,6 +4,7 @@ import { useChatStore, type News } from '../chat/store';
 import { memoriesFor } from '../core/memory';
 import { useAppearance } from './appearance';
 import { errandHint } from './errand-hint';
+import { CloseIcon } from './icons';
 import { useReturn } from './useReturn';
 
 interface Props {
@@ -60,6 +61,15 @@ export function BoloNews({ conversationId, place }: Props) {
         )}
       </div>
       {shown && <Answers news={shown.news} bubble={bubble} closing={!news} />}
+      {/* Lo que no pide respuesta se va solo: cuenta mientras se ve (ver `.bubble-time`). */}
+      {bubble && news && news.type !== 'ask' && news.type !== 'offer' && (
+        <span
+          key={words}
+          className="bubble-time"
+          aria-hidden="true"
+          onAnimationEnd={() => useChatStore.getState().closeNews(news)}
+        />
+      )}
     </div>
   );
 }
@@ -124,7 +134,7 @@ function useWords(news: News | undefined): string | undefined {
 }
 
 function Answers({ news, bubble, closing }: { news: News; bubble: boolean; closing: boolean }) {
-  const { undoNote, answerNote, setNotes } = useChatStore.getState();
+  const { undoNote, answerNote, setNotes, closeNews } = useChatStore.getState();
   const { here } = useReturn();
   const buttons: [string, () => void][] =
     news.type === 'saved'
@@ -157,6 +167,14 @@ function Answers({ news, bubble, closing }: { news: News; bubble: boolean; closi
           Ver<span className="sr-only"> la memoria</span>
         </Link>
       )}
+      <button
+        type="button"
+        className={bubble ? 'bubble-close' : 'button-quiet grid size-9 place-items-center'}
+        aria-label="Cerrar"
+        onClick={() => closeNews(news)}
+      >
+        <CloseIcon />
+      </button>
     </div>
   );
 }

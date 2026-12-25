@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import {
   availableModels,
@@ -22,9 +22,11 @@ import { Composer } from './Composer';
 import { ConnectionLink } from './ConnectionLink';
 import { CompareIcon, MenuIcon, NewIcon, ProjectIcon } from './icons';
 import { NotFound } from './NotFound';
-import { SendingPanel } from './SendingPanel';
 import { TurnView } from './TurnView';
 import { useReturn } from './useReturn';
+
+// Solo sale con memoria o archivos: se descarga entonces.
+const SendingPanel = lazy(async () => ({ default: (await import('./SendingPanel')).SendingPanel }));
 
 const NO_TURNS: Turn[] = [];
 const ALL: Sending = { memory: true, files: true };
@@ -182,16 +184,18 @@ export function ChatScreen() {
           {comparing && <span className="shrink-0 whitespace-pre"> + {models.length - 1}</span>}
         </ConnectionLink>
         {(memoryCount > 0 || projectFiles.length > 0) && (
-          <SendingPanel
-            sending={sending}
-            onChange={(change) => {
-              if (id !== null) setSending(id, change);
-              else setChosenFor({ draftKey, sending: { memory, files: withFiles, ...change } });
-            }}
-            memories={memoryCount}
-            files={projectFiles.length}
-            fileTokens={projectFiles.reduce((sum, { tokens }) => sum + tokens, 0)}
-          />
+          <Suspense>
+            <SendingPanel
+              sending={sending}
+              onChange={(change) => {
+                if (id !== null) setSending(id, change);
+                else setChosenFor({ draftKey, sending: { memory, files: withFiles, ...change } });
+              }}
+              memories={memoryCount}
+              files={projectFiles.length}
+              fileTokens={projectFiles.reduce((sum, { tokens }) => sum + tokens, 0)}
+            />
+          </Suspense>
         )}
         <Link to={newPath} className="icon-button md:hidden" aria-label="Nueva conversación">
           <NewIcon />

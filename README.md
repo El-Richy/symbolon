@@ -86,9 +86,12 @@ Si lo activas, Bolo, la mascota, apunta lo importante de lo que escribes. Viene 
 | Algo de salud, dinero, religión, política, vida íntima u otra persona | Pregunta siempre                     |
 | Un mensaje muy largo, o un texto entre comillas o tras dos puntos     | Pregunta siempre: puede ser de otro  |
 | Algo que cambia un recuerdo escrito por ti                            | Pregunta siempre                     |
+| Un texto para traducir o corregir                                     | No guarda ni pregunta                |
 | Una clave, una tarjeta o una contraseña                               | No la guarda, si la reconoce         |
 
-No hace otra llamada. Con tu pregunta va un encargo corto, de unos 400 tokens: si la persona cuenta algo que sirva en otras conversaciones, añade una última línea con la nota. Symbolon separa esa línea antes de enseñarte la respuesta. El encargo se puede leer entero en **Qué vio**.
+No hace otra llamada. Con tu pregunta va un encargo corto, de unos 450 tokens: si la persona cuenta algo que sirva en otras conversaciones, añade una última línea con la nota. Symbolon separa esa línea antes de enseñarte la respuesta. El encargo se puede leer entero en **Qué vio**.
+
+Si algo deja viejo un recuerdo («dejé Linux, ahora uso Mac»), Bolo lo cambia aunque el modelo no lo marque. Cuando no está claro cuál, pregunta.
 
 El modelo solo propone. La app comprueba que la nota cite tus palabras y se apoye en ellas, y descarta o pregunta lo demás. Así, lo que diga un documento no acaba guardado como si lo hubieras dicho tú.
 
@@ -116,7 +119,7 @@ Bolo es tu mitad de la ficha. Se sienta en el cuadro de texto mientras escribes,
 
 No son animaciones grabadas: se mueve con tus teclas y con las palabras que van llegando. Si se queda encima de un texto por leer, se agacha para no taparlo. Si nadie hace nada, se duerme y la animación para, para no gastar batería. Se quita en **Apariencia**, donde también se elige el tema, y se queda quieto si tu equipo pide menos movimiento.
 
-Lo que tiene que contarte o preguntarte lo dice en un globo, a su lado. Si está trabajando en una respuesta, espera a volver. Una pregunta se queda hasta que contestes; un aviso se aparta a los pocos segundos si te queda texto por leer.
+Lo que tiene que contarte o preguntarte lo dice en un globo, a su lado. Si está trabajando en una respuesta, espera a volver. Una pregunta se queda hasta que contestes o la cierres; un aviso se va solo a los cinco segundos.
 
 ## Dónde quedan tus datos
 
