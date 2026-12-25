@@ -67,3 +67,4 @@ Para cada decisión: qué opciones había, cuál elegí, por qué, y qué cambia
 - **La nota es una línea con barras, no JSON.** _Por qué:_ pendiente.
 - **El modelo propone y la app comprueba.** _Por qué:_ pendiente.
 - **Anotar viene apagado y se ofrece una sola vez.** _Por qué:_ pendiente.
+- **Lo que Bolo tiene que decir sale en un globo a su lado, no encima del cuadro.** _Por qué:_ así parece que lo dice él.

@@ -190,7 +190,52 @@
     @apply pointer-events-none absolute inset-x-6 top-16 bottom-48 grid place-content-center justify-items-center gap-5 text-center;
   }
   .composer {
-    @apply flex flex-wrap items-end gap-1 rounded-[1.875rem] bg-surface p-1.5 ring-[1.5px] ring-line transition-shadow duration-300 focus-within:ring-accent/70;
+    @apply relative flex flex-wrap items-end gap-1 rounded-[1.875rem] bg-surface p-1.5 ring-[1.5px] ring-line transition-shadow duration-300 focus-within:ring-accent/70;
+  }
+  /*
+   * El globo de Bolo. Sale de su boca: por eso crece desde la esquina de abajo, junto a él, que
+   * está de pie al 20 % del cuadro (ver `dockSpot` en director.ts).
+   */
+  .bubble {
+    @apply absolute w-max rounded-3xl border-[1.5px] border-accent bg-surface px-4 py-2.5 text-sm shadow-lg outline-none;
+    left: calc(20% + 1.75rem);
+    bottom: calc(100% + 0.5rem);
+    max-width: min(22rem, 80% - 1.75rem);
+    transform-origin: 0 100%;
+    opacity: 0;
+    scale: 0.3;
+    translate: -0.5rem 0.5rem;
+    pointer-events: none;
+    transition:
+      opacity 0.15s ease-in,
+      scale 0.2s ease-in,
+      translate 0.2s ease-in;
+  }
+  /* Si Bolo anda lejos o agachado, espera: nadie habla desde un sitio vacío. */
+  .bubble[data-open]:is(:focus-within, .chat:not([data-bolo-away]) *) {
+    opacity: 1;
+    scale: 1;
+    translate: 0;
+    pointer-events: auto;
+    transition:
+      opacity 0.12s ease-out,
+      scale 0.45s cubic-bezier(0.34, 1.56, 0.64, 1),
+      translate 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .bubble-tail {
+    position: absolute;
+    right: calc(100% - 1px);
+    bottom: 0.625rem;
+    fill: var(--color-surface);
+    stroke: var(--color-accent);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+  .bubble-answers {
+    @apply mt-1.5 -mb-0.5 flex items-center gap-1.5;
+  }
+  .bubble-button {
+    @apply min-h-9 rounded-full bg-raised px-4 font-semibold text-ink hover:bg-mine hover:text-on-mine;
   }
   .send {
     @apply grid size-11 shrink-0 place-items-center rounded-full bg-accent text-on-accent disabled:cursor-default disabled:bg-raised disabled:text-muted;
@@ -388,6 +433,14 @@
 
   /* Dormido, lo mueve el navegador por su cuenta y el código descansa. */
   @media (prefers-reduced-motion: no-preference) {
+    .bubble[data-open]:is(:focus-within, .chat:not([data-bolo-away]) *) {
+      .word {
+        animation: say 0.25s ease-out backwards;
+      }
+      .bubble-answers {
+        animation: rise 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) 0.45s backwards;
+      }
+    }
     [data-asleep] .bolo-breath {
       animation: breathe 3.5s ease-in-out infinite;
     }
@@ -403,6 +456,12 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .bubble,
+    .bubble[data-open] {
+      scale: 1;
+      translate: 0;
+      transition-property: opacity;
+    }
     .bolo-snore text {
       transform: translate(12px, -52px);
     }
@@ -415,6 +474,17 @@
   }
 }
 
+@keyframes say {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
+}
 @keyframes breathe {
   50% {
     transform: scaleY(1.035);

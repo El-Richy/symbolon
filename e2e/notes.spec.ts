@@ -20,6 +20,14 @@ test('anota un dato, lo usa en otra conversación y se puede deshacer', async ({
   await expect(page.getByText('Anoté «Uso Linux Mint».')).toBeVisible();
   // La nota no se ve en la respuesta.
   await expect(page.locator('article').getByText('bolo>')).toHaveCount(0);
+  // Lo dice en un globo, por encima del cuadro de texto, cuando ya está de vuelta.
+  const bubble = page.locator('.bubble');
+  await expect(bubble).toHaveCSS('opacity', '1');
+  await expect(async () => {
+    const said = (await bubble.boundingBox())!;
+    const box = (await page.locator('form.composer').boundingBox())!;
+    expect(said.y + said.height).toBeLessThan(box.y);
+  }).toPass();
 
   await newConversation(page);
   const requesting = page.waitForRequest('**/chat/completions');

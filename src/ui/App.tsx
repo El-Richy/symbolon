@@ -1,7 +1,6 @@
 import { lazy } from 'react';
 import { HashRouter, Route, Routes } from 'react-router';
 import { ChatScreen } from './ChatScreen';
-import { ConnectionScreen } from './ConnectionScreen';
 import { ConversationsScreen } from './ConversationsScreen';
 import { ErrorBoundary } from './ErrorBoundary';
 import { NotFound } from './NotFound';
@@ -12,6 +11,9 @@ const AppearanceScreen = lazy(async () => ({
   default: (await import('./AppearanceScreen')).AppearanceScreen,
 }));
 const CompareScreen = lazy(async () => ({ default: (await import('./CompareScreen')).CompareScreen }));
+const ConnectionScreen = lazy(async () => ({
+  default: (await import('./ConnectionScreen')).ConnectionScreen,
+}));
 const DataScreen = lazy(async () => ({ default: (await import('./DataScreen')).DataScreen }));
 const InstructionsScreen = lazy(async () => ({
   default: (await import('./InstructionsScreen')).InstructionsScreen,

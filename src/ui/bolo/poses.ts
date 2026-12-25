@@ -52,7 +52,8 @@ export interface Clock {
 
 const { sin, abs, max, min } = Math;
 
-export type Pose = 'sit' | 'crouch' | 'air' | 'wait' | 'type' | 'pace' | 'join' | 'cheer' | 'fail' | 'sleep';
+export type Pose =
+  'sit' | 'crouch' | 'air' | 'wait' | 'type' | 'pace' | 'join' | 'talk' | 'cheer' | 'fail' | 'sleep';
 
 /** Cada postura dice solo en qué se aparta del reposo. */
 export const POSES: Record<Pose, (clock: Clock) => Partial<Body>> = {
@@ -100,6 +101,17 @@ export const POSES: Record<Pose, (clock: Clock) => Partial<Body>> = {
     mouth: min(1, energy * 1.1),
     smile: 0.8,
     squash: 1 + 0.03 * energy * sin(time * 18),
+  }),
+  // Cuenta algo: mueve la boca y señala su globo, que queda a la derecha.
+  talk: ({ time }) => ({
+    lift: STANDING,
+    armA: 0.5,
+    armB: 1.9 + 0.25 * sin(time * 7),
+    tilt: 4 + 2 * sin(time * 5),
+    lookX: 0.8,
+    lookY: -0.3,
+    smile: 0.7,
+    mouth: 0.25 + 0.6 * abs(sin(time * 12)),
   }),
   cheer: ({ time }) => ({
     lift: STANDING + 9 * abs(sin(time * 7)),

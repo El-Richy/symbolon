@@ -56,7 +56,9 @@ export function ChatScreen() {
   const memories = useChatStore((state) => state.memories);
   const memoryOn = useChatStore((state) => state.memoryOn);
   const notes = useChatStore((state) => state.notes);
-  const news = useChatStore((state) => state.news);
+  const saying = useChatStore((state) =>
+    state.notes.quiet ? undefined : state.news.find((one) => one.conversationId === id),
+  );
   /** Lo elegido para la conversación que se va a empezar. Se identifica como su borrador. */
   const [chosenFor, setChosenFor] = useState<{ draftKey: string; sending: Sending } | null>(null);
   const saved = useChatStore((state) => (id === null ? NO_TURNS : state.turns[id]));
@@ -156,7 +158,7 @@ export function ChatScreen() {
         flow={flow}
         turn={last}
         answer={answer}
-        news={news}
+        saying={saying}
         onTouch={id === null || !memoryOn ? undefined : () => askBolo(id)}
       />
       <header className="capsule absolute inset-x-3 top-3 z-20 mx-auto flex max-w-3xl items-center gap-1 md:pl-5">

@@ -1,3 +1,4 @@
+import type { News } from '../../chat/store';
 import { phaseOf, type Answer } from '../../core/turn';
 import { Bolo, FEET_BELOW_CENTER, type Point } from './Bolo';
 import { workingPose } from './poses';
@@ -10,6 +11,10 @@ const SULK = 6;
 const BIG_PASTE = 60;
 /** Cuánto se agacha detrás del cuadro: solo asoma los ojos. */
 const DUCK = 25;
+/** Lo que mueve la boca al contar algo. */
+const TALK = 2.2;
+/** Lo que aguanta sin agacharse para que se lea algo que no pide respuesta. */
+const READ = 8;
 
 interface Stage {
   /** La pantalla del chat. Todas las posiciones se miden desde su esquina. */
@@ -50,6 +55,9 @@ export class Director {
   private asked = false;
   /** Segundos en el sitio actual. */
   private settled = 0;
+  /** Lo que le queda por hablar, y por aguantar sin agacharse. Solo corre con él en su sitio. */
+  private talking = 0;
+  private holding = 0;
   private working = 0;
   private quiet = 0;
   private words = 0;
@@ -105,13 +113,17 @@ export class Director {
     this.run();
   }
 
-  /** El cuadro cambia de alto con el aviso: Bolo sube con él, y da un botecito si es nuevo. */
-  speak(something: boolean) {
+  /** Lo que tiene que decir ahora, si tiene algo. */
+  speak(news: News | undefined) {
+    const asks = news?.type === 'ask' || news?.type === 'offer';
+    this.talking = news ? TALK : 0;
+    this.holding = asks ? Infinity : news ? READ : 0;
     this.wake();
-    if (something) this.bolo?.bounce();
+    if (news) this.bolo?.bounce();
   }
 
   stop() {
+    this.stage.main.removeAttribute('data-bolo-away');
     this.events.abort();
     cancelAnimationFrame(this.frame);
   }
@@ -164,6 +176,13 @@ export class Director {
     if (this.bolo) {
       this.bolo.gaze = this.gazeFor(this.bolo);
       this.bolo.step(seconds);
+      // El globo solo sale con Bolo de pie en el cuadro de texto.
+      const home = this.place === 'dock' && !this.ducking && !this.bolo.jumping;
+      this.stage.main.toggleAttribute('data-bolo-away', !home);
+      if (home) {
+        this.talking -= seconds;
+        this.holding -= seconds;
+      }
     }
     const lit = this.moveLight(seconds);
     const still = lit && (this.bolo ? this.bolo.calm : !this.streaming);
@@ -192,20 +211,23 @@ export class Director {
     }
 
     if (this.place === 'dock') {
-      if (this.textBelow() !== this.ducking) return this.duck(bolo);
+      const hide = this.holding <= 0 && this.textBelow();
+      if (hide !== this.ducking) return this.duck(bolo);
+      if (this.talking > 0) bolo.pose = 'talk';
+      else if (bolo.pose === 'talk') bolo.pose = 'sit';
       if (this.quiet > SLEEPY && !this.draft) bolo.pose = 'sleep';
       return;
     }
     if (!strip) return this.goToDock(bolo);
     if (this.place === 'aside') {
-      if (this.settled > CHEER) this.goToDock(bolo);
+      if (this.settled > CHEER || this.talking > 0) this.goToDock(bolo);
     } else if (phase === 'failed') {
       if (bolo.pose !== 'fail') {
         bolo.pose = 'fail';
         bolo.bounce();
         this.settled = 0;
       } else if (this.settled > SULK || this.caretFor > 0) this.goToDock(bolo);
-    } else if (phase === 'done' && !this.motion.matches) {
+    } else if (phase === 'done' && !this.motion.matches && this.talking <= 0) {
       this.markStrip(false);
       this.place = 'aside';
       bolo.pose = 'cheer';

@@ -116,6 +116,8 @@ Bolo es tu mitad de la ficha. Se sienta en el cuadro de texto mientras escribes,
 
 No son animaciones grabadas: se mueve con tus teclas y con las palabras que van llegando. Si se queda encima de un texto por leer, se agacha para no taparlo. Si nadie hace nada, se duerme y la animación para, para no gastar batería. Se quita en **Apariencia**, donde también se elige el tema, y se queda quieto si tu equipo pide menos movimiento.
 
+Lo que tiene que contarte o preguntarte lo dice en un globo, a su lado. Si está trabajando en una respuesta, espera a volver. Una pregunta se queda hasta que contestes; un aviso se aparta a los pocos segundos si te queda texto por leer.
+
 ## Dónde quedan tus datos
 
 Todo se guarda en tu navegador: las conversaciones, los proyectos, los archivos, los recuerdos, los borradores, las instrucciones y la clave. Symbolon no tiene servidor; tus mensajes van directos al proveedor que elijas.
