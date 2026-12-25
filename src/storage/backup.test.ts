@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, expect, test } from 'vitest';
 import type { Conversation } from '../core/conversation';
-import type { Memory } from '../core/memory';
+import { BY_HAND, type Memory } from '../core/memory';
 import type { Project, ProjectFile } from '../core/project';
 import type { Turn } from '../core/turn';
 import { exportEverything, importEverything } from './backup';
@@ -46,6 +46,7 @@ const file = (id: string): ProjectFile => ({
 });
 
 const memory = (id: string, text: string, projectId: string | null = null, updatedAt = 1): Memory => ({
+  ...BY_HAND,
   id,
   text,
   projectId,
@@ -101,6 +102,13 @@ test('al importar recuerdos gana el más reciente, sin repetir ni sacar los de u
   ];
   await importEverything({ conversations: [], projects: [], memories: incoming });
   expect((await listMemories()).map(({ text }) => text)).toEqual(['Uso Mac', 'Hablo español y francés']);
+});
+
+test('un recuerdo de antes de que Bolo anotara es de la persona', async () => {
+  const { id, text, projectId, createdAt, updatedAt } = memory('m1', 'Uso Linux');
+  await saveMemory({ id, text, projectId, createdAt, updatedAt } as Memory);
+  expect(await listMemories()).toEqual([memory('m1', 'Uso Linux')]);
+  expect((await exportEverything()).memories).toEqual([memory('m1', 'Uso Linux')]);
 });
 
 test('borrar un proyecto quita sus archivos y sus recuerdos, y deja sus conversaciones', async () => {

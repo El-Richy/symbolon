@@ -18,6 +18,8 @@ interface Props {
   busy: boolean;
   /** Mientras llega una respuesta, el botón de enviar sirve para cancelarla. */
   onCancel?: (() => void) | undefined;
+  /** Encima del cuadro. */
+  notice?: ReactNode;
   /** Lo que va delante del cuadro. */
   before?: ReactNode;
   /** Qué costaría enviar este texto. */
@@ -28,7 +30,7 @@ interface Props {
 const isTouch = () => window.matchMedia?.('(pointer: coarse)').matches ?? false;
 
 /** Al cambiar de conversación hay que montar otro (con `key`), para que lea su borrador. */
-export function Composer({ draftKey, busy, onSend, onCancel, before, describe }: Props) {
+export function Composer({ draftKey, busy, onSend, onCancel, notice, before, describe }: Props) {
   const [text, setText] = useState(() => readDraft(draftKey));
 
   // Calcularlo recorre la conversación entera: que no frene al escribir.
@@ -70,6 +72,7 @@ export function Composer({ draftKey, busy, onSend, onCancel, before, describe }:
         send();
       }}
     >
+      {notice}
       {before}
       <textarea
         aria-label="Mensaje"

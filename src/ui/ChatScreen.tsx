@@ -16,6 +16,7 @@ import { shortModelName } from '../core/model-name';
 import { chosenAnswer, isBusy, phaseOf, requestsOf, type Phase, type Turn } from '../core/turn';
 import { useAppearance } from './appearance';
 import { Stage } from './bolo/Stage';
+import { BoloNews } from './BoloNews';
 import { Coin } from './Coin';
 import { Composer } from './Composer';
 import { ConnectionLink } from './ConnectionLink';
@@ -54,11 +55,13 @@ export function ChatScreen() {
   const files = useChatStore((state) => state.files);
   const memories = useChatStore((state) => state.memories);
   const memoryOn = useChatStore((state) => state.memoryOn);
+  const notes = useChatStore((state) => state.notes);
+  const news = useChatStore((state) => state.news);
   /** Lo elegido para la conversación que se va a empezar. Se identifica como su borrador. */
   const [chosenFor, setChosenFor] = useState<{ draftKey: string; sending: Sending } | null>(null);
   const saved = useChatStore((state) => (id === null ? NO_TURNS : state.turns[id]));
   const mascot = useAppearance((state) => state.mascot);
-  const { open, openProject, send, cancel, setComparison, setSending } = useChatStore.getState();
+  const { open, openProject, send, cancel, setComparison, setSending, askBolo } = useChatStore.getState();
 
   const loaded = saved !== undefined;
   const exists = id === null ? projectId === null || project !== undefined : title !== undefined;
@@ -107,10 +110,10 @@ export function ChatScreen() {
   const material = useMemo(
     () =>
       materialFor(
-        { instructions, projects, files, memories, memoryOn },
+        { instructions, projects, files, memories, memoryOn, notes },
         { projectId, memory, files: withFiles },
       ),
-    [instructions, projects, files, memories, memoryOn, projectId, memory, withFiles],
+    [instructions, projects, files, memories, memoryOn, notes, projectId, memory, withFiles],
   );
   const busy = !loaded || !material || isBusy(turns);
   const models = useMemo(() => modelsToAsk({ connections, comparison }), [connections, comparison]);
@@ -148,7 +151,14 @@ export function ChatScreen() {
 
   return (
     <main ref={main} className="chat" data-mascot={mascot || undefined}>
-      <Stage main={main} flow={flow} turn={last} answer={answer} />
+      <Stage
+        main={main}
+        flow={flow}
+        turn={last}
+        answer={answer}
+        news={news}
+        onTouch={id === null || !memoryOn ? undefined : () => askBolo(id)}
+      />
       <header className="capsule absolute inset-x-3 top-3 z-20 mx-auto flex max-w-3xl items-center gap-1 md:pl-5">
         <Link to="/conversaciones" className="icon-button md:hidden" aria-label="Conversaciones">
           <MenuIcon />
@@ -216,6 +226,7 @@ export function ChatScreen() {
           draftKey={draftKey}
           busy={busy}
           describe={!busy && (comparing || material.files.length > 0) ? describe : undefined}
+          notice={id !== null && <BoloNews key={id} conversationId={id} place="dock" />}
           before={
             canCompare ? (
               <button

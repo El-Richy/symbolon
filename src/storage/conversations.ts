@@ -1,5 +1,6 @@
 import { byRecent, type Conversation } from '../core/conversation';
 import { NO_MEMORY } from '../core/memory';
+import { NO_ERRAND } from '../core/note-taking';
 import { settleTurn, type Turn } from '../core/turn';
 import { openSymbolonDb, type SavedTurn } from './db';
 
@@ -17,6 +18,7 @@ export function toTurn({ id, question, answers, chosenId, summary, includeOthers
       context: answer.context && {
         ...answer.context,
         memory: answer.context.memory ?? NO_MEMORY,
+        errand: answer.context.errand ?? NO_ERRAND,
         files: answer.context.files ?? [],
         filesFirst: answer.context.filesFirst ?? false,
         history: answer.context.history.map((sent) => ({ ...sent, comparison: sent.comparison ?? null })),

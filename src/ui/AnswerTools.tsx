@@ -1,7 +1,10 @@
-import { useId, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useState } from 'react';
 import { useChatStore } from '../chat/store';
 import type { AnswerProps } from './AnswerView';
-import { ContextPanel } from './ContextPanel';
+
+/** Aparte, para que la app abra antes. Se pide en cuanto hay una respuesta: al abrirlo ya está. */
+const loadPanel = () => import('./ContextPanel');
+const ContextPanel = lazy(() => loadPanel().then((module) => ({ default: module.ContextPanel })));
 
 type Panel = 'context' | 'reasoning';
 
@@ -12,6 +15,7 @@ export function AnswerTools({ conversationId, turn, answer, isLast }: Omit<Answe
   const panelId = useId();
   const { retry, retryOne, cancel, choose } = useChatStore.getState();
   const finished = answer.status !== 'streaming';
+  useEffect(() => void loadPanel().catch(() => {}), []);
   const comparing = turn.answers.length > 1;
   const canRetry = isLast && (answer.status === 'failed' || answer.status === 'cancelled');
   const canChoose = isLast && comparing && finished && answer.text && answer.id !== turn.chosenId;
@@ -70,7 +74,14 @@ export function AnswerTools({ conversationId, turn, answer, isLast }: Omit<Answe
       </div>
       {open === 'context' && answer.context && (
         <section id={panelId} aria-label="Qué vio el modelo" className="panel">
-          <ContextPanel conversationId={conversationId} turn={turn} answer={answer} report={answer.context} />
+          <Suspense>
+            <ContextPanel
+              conversationId={conversationId}
+              turn={turn}
+              answer={answer}
+              report={answer.context}
+            />
+          </Suspense>
         </section>
       )}
       {open === 'reasoning' && (

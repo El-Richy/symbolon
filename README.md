@@ -21,7 +21,7 @@ En la antigua Grecia, un _symbolon_ era una ficha partida en dos: cada persona g
 - Hace la misma pregunta a dos o tres modelos a la vez, para comparar.
 - Chatea con OpenRouter, OpenAI, Groq, Mistral, DeepSeek, Gemini, Cerebras o un modelo en tu propio equipo.
 - Agrupa conversaciones en proyectos, con sus instrucciones y sus archivos: PDF, Word, imágenes y texto.
-- Recuerda lo que le digas de ti y lo usa en otras conversaciones.
+- Recuerda lo que le digas de ti y lo usa en otras conversaciones. Si quieres, lo anota solo.
 - Guarda, busca, renombra, exporta e importa conversaciones.
 - Enseña el razonamiento del modelo mientras llega, si el proveedor lo entrega.
 - Funciona en el teléfono y se puede instalar como app. Tiene tema claro y oscuro.
@@ -31,11 +31,11 @@ En la antigua Grecia, un _symbolon_ era una ficha partida en dos: cada persona g
 Un modelo no recuerda nada: en cada mensaje hay que volver a mandarle la conversación, y solo admite una cantidad limitada de texto, que se mide en tokens. Symbolon reparte ese espacio así:
 
 1. Aparta sitio para la respuesta: un cuarto del total, hasta 4.096 tokens.
-2. Pone tus instrucciones y tu mensaje. Si no caben, avisa y no envía nada. Detrás de las instrucciones van tus recuerdos.
+2. Pone tus instrucciones y tu mensaje. Si no caben, avisa y no envía nada. Detrás de las instrucciones van tus recuerdos y, si Bolo anota, su encargo.
 3. En un proyecto, añade sus archivos, o las partes que hacen falta.
 4. Llena lo que queda con los turnos más recientes, siempre enteros. Al llegar a uno que no cabe, para: así no quedan huecos en medio.
 
-Lo envía en este orden: instrucciones y recuerdos, archivos, conversación y tu mensaje. Los archivos van al principio del primer mensaje tuyo que entra, y no con las instrucciones, para no darles la misma autoridad. Mientras quepan enteros, el comienzo se repite igual en cada pregunta, y algunos proveedores lo cobran más barato.
+Lo envía en este orden: instrucciones, recuerdos y encargo, archivos, conversación y tu mensaje. Los archivos van al principio del primer mensaje tuyo que entra, y no con las instrucciones, para no darles la misma autoridad. Mientras quepan enteros, el comienzo se repite igual en cada pregunta, y algunos proveedores lo cobran más barato.
 
 Si algún turno se queda fuera, lo dice junto a la respuesta. En **Qué vio** están el reparto, lo que se omitió y el texto enviado, en el orden en que se envió.
 
@@ -73,6 +73,30 @@ En **Memoria** escribes cosas sobre ti que sirven en cualquier conversación, co
 - Al comparar, todos los modelos reciben los mismos.
 - Hasta 100 recuerdos de 200 caracteres. Le llegan al proveedor de cada modelo que uses: no escribas claves.
 - Si borras uno, deja de enviarse, pero las respuestas que ya lo usaron lo siguen enseñando.
+
+### Bolo anota
+
+Si lo activas, Bolo, la mascota, apunta lo importante de lo que escribes. Viene apagado: lo ofrece una sola vez, y se cambia en **Memoria**.
+
+| Si escribes…                                                          | Bolo…                                |
+| --------------------------------------------------------------------- | ------------------------------------ |
+| Algo estable: «Uso Linux Mint», «Soy enfermera»                       | Lo guarda, lo dice y deja deshacerlo |
+| «Recuerda que…»                                                       | Lo mismo                             |
+| Un gusto o algo que puede cambiar: «Prefiero respuestas cortas»       | Pregunta antes                       |
+| Algo de salud, dinero, religión, política, vida íntima u otra persona | Pregunta siempre                     |
+| Un mensaje muy largo, o un texto entre comillas o tras dos puntos     | Pregunta siempre: puede ser de otro  |
+| Algo que cambia un recuerdo escrito por ti                            | Pregunta siempre                     |
+| Una clave, una tarjeta o una contraseña                               | No la guarda, si la reconoce         |
+
+No hace otra llamada. Con tu pregunta va un encargo corto, de unos 400 tokens: si la persona cuenta algo que sirva en otras conversaciones, añade una última línea con la nota. Symbolon separa esa línea antes de enseñarte la respuesta. El encargo se puede leer entero en **Qué vio**.
+
+El modelo solo propone. La app comprueba que la nota cite tus palabras y se apoye en ellas, y descarta o pregunta lo demás. Así, lo que diga un documento no acaba guardado como si lo hubieras dicho tú.
+
+- **Depende del modelo.** Uno muy pequeño se equivoca más y hasta puede empeorar la respuesta: con uno de 2.000 millones de parámetros, a veces repetía la pregunta en lugar de contestar. Con esos, mejor apagado.
+- Lo que no contestes espera en **Por confirmar**, y no se envía hasta que digas que sí.
+- Cuando un recuerdo tiene que ver con tu pregunta, Bolo dice que se lo contó al modelo.
+- Al comparar, solo cuenta la nota de un modelo. Reintentar no anota dos veces.
+- Si los avisos molestan, pueden quedarse en una línea bajo la respuesta.
 
 ## Comparar
 
@@ -160,7 +184,7 @@ docs/            Decisiones del proyecto
 
 ## Después
 
-- Memoria entre conversaciones, guardada también en el navegador.
+- Hablar directamente con la API de Claude, sin pasar por OpenRouter.
 
 ## Licencia
 

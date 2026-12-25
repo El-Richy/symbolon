@@ -19,6 +19,8 @@ function reasoningNote(tokens: number | null, text: string): string {
   return `, de ellos ${formatCount(tokens)} de razonamiento${text ? '' : ' (el texto no está disponible)'}`;
 }
 
+const list = new Intl.ListFormat('es');
+
 type Block = 'system' | 'files' | 'conversation' | 'question';
 
 const BLOCK_OF: Record<Part['kind'], Block> = {
@@ -49,13 +51,17 @@ export function ContextPanel({ conversationId, turn, answer, report }: Props) {
   const parts = partsOf(report, turns, turn.question, files);
   const historyTokens = report.history.reduce((sum, { tokens }) => sum + tokens, 0);
   const sent = sentTokens(report);
-  const { memory, instructions } = report;
+  const { memory, instructions, errand } = report;
   const filesTokens = report.files.reduce((sum, { tokens }) => sum + tokens, 0);
   const count = report.history.length;
   const system: BlockInfo = {
     id: 'system',
-    title: memory.texts.length > 0 ? 'Instrucciones y memoria' : 'Instrucciones',
-    tokens: instructions.tokens + memory.tokens,
+    title: list.format([
+      'Instrucciones',
+      ...(memory.texts.length > 0 ? ['memoria'] : []),
+      ...(errand.text ? ['encargo de Bolo'] : []),
+    ]),
+    tokens: instructions.tokens + memory.tokens + errand.tokens,
   };
   const attached: BlockInfo = { id: 'files', title: 'Documentos adjuntos', tokens: filesTokens };
   const conversation: BlockInfo = {

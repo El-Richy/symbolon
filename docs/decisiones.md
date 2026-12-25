@@ -62,3 +62,8 @@ Para cada decisión: qué opciones había, cuál elegí, por qué, y qué cambia
 - **La memoria se puede apagar en una sola conversación.** _Por qué:_ pendiente.
 - **Lo que se recuerda de un proyecto no sale de él.** _Por qué:_ pendiente.
 - **Al comparar, todos los modelos reciben los mismos recuerdos.** _Por qué:_ pendiente.
+- **Bolo guarda solo lo estable y pregunta por lo demás.** _Por qué:_ pendiente.
+- **La nota viene en la misma respuesta, sin hacer otra llamada.** _Por qué:_ pendiente.
+- **La nota es una línea con barras, no JSON.** _Por qué:_ pendiente.
+- **El modelo propone y la app comprueba.** _Por qué:_ pendiente.
+- **Anotar viene apagado y se ofrece una sola vez.** _Por qué:_ pendiente.

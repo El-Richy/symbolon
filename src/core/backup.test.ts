@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { readBackup, writeBackup, type FullConversation, type FullProject } from './backup';
+import { BY_HAND, type Memory } from './memory';
 
 const conversation: FullConversation = {
   id: 'c1',
@@ -54,7 +55,18 @@ const project: FullProject = {
     },
   ],
 };
-const memory = { id: 'm1', text: 'Uso Linux', projectId: 'p1', createdAt: 1, updatedAt: 2 };
+const memory: Memory = {
+  id: 'm1',
+  text: 'Uso Linux',
+  projectId: 'p1',
+  by: 'bolo',
+  topics: 'instalar',
+  conversationId: 'c1',
+  pending: true,
+  replaces: 'm0',
+  createdAt: 1,
+  updatedAt: 2,
+};
 const data = {
   conversations: [{ ...conversation, projectId: 'p1', memory: false, files: false }],
   projects: [project],
@@ -133,6 +145,7 @@ const context = {
   answerTokens: 2_000,
   instructions: { text: 'Sé breve.', tokens: 8 },
   memory: { texts: ['Uso Linux'], tokens: 70, left: 1 },
+  errand: { text: 'Anota.', tokens: 17 },
   filesFirst: true,
   history: [
     {
@@ -199,14 +212,22 @@ test('un recuerdo se lee en una sola línea, y vacío no vale', () => {
   expect(() => read(' ')).toThrow('no es una copia válida');
 });
 
+test('un recuerdo de antes de que Bolo anotara se lee como escrito a mano', () => {
+  const { id, text, projectId, createdAt, updatedAt } = memory;
+  const old = { id, text, projectId, createdAt, updatedAt };
+  const copy = writeBackup({ ...empty, memories: [old as Memory] }, new Date(0));
+  expect(readBackup(copy).memories).toEqual([{ ...BY_HAND, ...old }]);
+});
+
 test('un informe de antes de la 1.3 se lee sin recuerdos y con los archivos al final', () => {
   const text = backup((copy) => (copy.turns[0]!.answers[0]!.context = { ...context }));
   const old = text
-    .replace(/"memory":\{[^}]*\},"filesFirst":true,/, '')
+    .replace(/"memory":\{[^}]*\},"errand":\{[^}]*\},"filesFirst":true,/, '')
     .replace(/,"comparison":\{[^}]*\}/, '');
-  expect(old).not.toMatch(/Uso Linux|comparison|filesFirst/);
+  expect(old).not.toMatch(/Uso Linux|errand|comparison|filesFirst/);
   expect(readBackup(old).conversations[0]?.turns[0]?.answers[0]?.context).toMatchObject({
     memory: { texts: [], tokens: 0, left: 0 },
+    errand: { text: '', tokens: 0 },
     filesFirst: false,
     history: [{ turnId: 't0', comparison: null }],
   });

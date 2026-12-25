@@ -26,6 +26,15 @@ export interface Comparison {
   models: ComparedModel[];
 }
 
+/** Si Bolo anota, y cómo lo cuenta. */
+export interface NoteSettings {
+  on: boolean;
+  /** Ya lo ofreció: solo lo hace una vez. */
+  offered: boolean;
+  /** Sin avisos junto al cuadro de texto. */
+  quiet: boolean;
+}
+
 export type SavedTurn = Turn & { conversationId: string; position: number };
 
 interface SymbolonDb extends DBSchema {
@@ -37,7 +46,10 @@ interface SymbolonDb extends DBSchema {
   projects: { key: string; value: Project };
   files: { key: string; value: ProjectFile; indexes: { projectId: string } };
   memories: { key: string; value: Memory };
-  settings: { key: 'instructions' | 'comparison' | 'memory'; value: string | Comparison | boolean };
+  settings: {
+    key: 'instructions' | 'comparison' | 'memory' | 'notes';
+    value: string | Comparison | boolean | NoteSettings;
+  };
 }
 
 let connection: Promise<IDBPDatabase<SymbolonDb>> | undefined;

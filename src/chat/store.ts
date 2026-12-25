@@ -3,11 +3,22 @@ import { readBackup } from '../core/backup';
 import { NO_FILES } from '../core/files';
 import { formatCount } from '../core/format';
 import { labelledAnswers, MAX_COMPARED, summaryPrompt, withUsableChoice } from '../core/comparison';
-import { composeContext, pickMemory, sentTokens, type Composed } from '../core/context';
+import { composeContext, pickErrand, pickMemory, sentTokens, type Composed } from '../core/context';
 import type { PlannedCall, Price } from '../core/cost';
 import { byRecent, MAX_TITLE, titleFrom, type Conversation } from '../core/conversation';
-import { cleanMemory, memoriesFor, NO_MEMORIES, whyNotRemember, type Memory } from '../core/memory';
+import {
+  BY_HAND,
+  cleanMemory,
+  MAX_MEMORIES,
+  memoriesFor,
+  NO_MEMORIES,
+  plain,
+  relatedMemories,
+  whyNotRemember,
+  type Memory,
+} from '../core/memory';
 import { shortModelName } from '../core/model-name';
+import { NO_ERRAND, reviewNote, splitNote, type Proposal } from '../core/note-taking';
 import {
   byName,
   joinInstructions,
@@ -31,7 +42,7 @@ import {
   loadTurns,
   updateTurn,
 } from '../storage/conversations';
-import { askToKeepData, describeStorageError, type Comparison } from '../storage/db';
+import { askToKeepData, describeStorageError, type Comparison, type NoteSettings } from '../storage/db';
 import { writeDraft } from '../storage/drafts';
 import { deleteMemories, listMemories, saveMemory } from '../storage/memories';
 import {
@@ -46,10 +57,13 @@ import {
   loadComparison,
   loadInstructions,
   loadMemoryOn,
+  loadNotes,
   NO_COMPARISON,
+  NO_NOTES,
   saveComparison,
   saveInstructions,
   saveMemoryOn,
+  saveNotes,
 } from '../storage/settings';
 
 export interface ActiveModel extends Connection {
@@ -69,6 +83,15 @@ interface Call {
   answer: Answer;
 }
 
+/** Algo que Bolo cuenta en una conversación. */
+export type News = { conversationId: string } & (
+  | { type: 'saved'; memory: Memory; before: Memory | null }
+  | { type: 'ask'; memory: Memory }
+  /** Recuerdos que se enviaron y tienen que ver con la pregunta. */
+  | { type: 'told'; texts: string[] }
+  | { type: 'offer' | 'full' | 'known' }
+);
+
 interface ChatState {
   /** Ya se leyó lo guardado. Antes de eso no se sabe si hay conexión ni conversaciones. */
   ready: boolean;
@@ -84,6 +107,9 @@ interface ChatState {
   memories: Memory[];
   /** Apagada, no va con ninguna pregunta. */
   memoryOn: boolean;
+  notes: NoteSettings;
+  /** De una en una: se enseña la primera. Duran hasta la pregunta siguiente. */
+  news: News[];
   /** Se envían a cualquier modelo, delante de cada pregunta. */
   instructions: string;
   /** Los modelos que responden junto al activo, y si ahora mismo se comparan. */
@@ -114,6 +140,13 @@ interface ChatState {
   remember: (memory: Pick<Memory, 'text' | 'projectId'> & { id?: string }) => string | null;
   forget: (memoryIds: string[]) => void;
   setMemoryOn: (on: boolean) => void;
+  setNotes: (change: Partial<NoteSettings>) => void;
+  /** Contesta a lo que Bolo propuso guardar. Si no, no lo vuelve a proponer en esta sesión. */
+  answerNote: (memoryId: string, yes: boolean) => void;
+  /** Deja la memoria como estaba antes de que Bolo guardara algo. */
+  undoNote: (news: Extract<News, { type: 'saved' }>) => void;
+  /** Al tocar a Bolo, dice cuánto sabe. */
+  askBolo: (conversationId: string) => void;
   /** Qué acompaña a las preguntas de una conversación. Vale desde la siguiente. */
   setSending: (conversationId: string, change: Partial<Sending>) => void;
   /** Borra también sus recuerdos. Sus conversaciones se quedan, sin proyecto. */
@@ -146,6 +179,13 @@ interface ChatState {
 
 /** Cada respuesta se cancela por separado. */
 const running = new Map<string, AbortController>();
+
+/** Las notas que dejaron los modelos, hasta que terminan todas las respuestas del turno. */
+const drafts = new Map<string, string>();
+/** Turnos de los que ya se anotó: reintentar uno no anota lo mismo dos veces. */
+const noted = new Set<string>();
+/** Lo que la persona no quiso guardar en esta sesión. */
+const declined = new Set<string>();
 
 /** Cada cuánto se guarda una respuesta que está llegando, por si se cierra la pestaña. */
 const PARTIAL_SAVE_MS = 3_000;
@@ -201,15 +241,29 @@ export const useChatStore = create<ChatState>((set, get) => {
     running.set(answerId, controller);
     let savedAt = Date.now();
     const request = { model: active.model, messages, answerTokens: report.answerTokens };
+    const takingNotes = report.errand.text !== '';
+    /** Lo que llega, con la nota. En la conversación solo entra la respuesta. */
+    let raw = '';
     try {
       for await (const event of streamChat(active, request, controller.signal)) {
         if (event.type === 'end') {
           const { cutShort, usage } = event;
-          updateAnswer(conversationId, answerId, () => ({ status: 'done', cutShort, usage }));
+          if (!takingNotes) {
+            updateAnswer(conversationId, answerId, () => ({ status: 'done', cutShort, usage }));
+            continue;
+          }
+          const { text, note } = splitNote(raw, true);
+          if (note && !cutShort) drafts.set(answerId, note);
+          // Si lo que se cortó fue la nota, la respuesta estaba entera.
+          const cut = cutShort && text === raw;
+          updateAnswer(conversationId, answerId, () => ({ status: 'done', text, cutShort: cut, usage }));
           continue;
         }
+        if (event.type === 'text') raw += event.text;
         updateAnswer(conversationId, answerId, ({ text, reasoning }) =>
-          event.type === 'text' ? { text: text + event.text } : { reasoning: reasoning + event.text },
+          event.type === 'reasoning'
+            ? { reasoning: reasoning + event.text }
+            : { text: takingNotes ? splitNote(raw, false).text : text + event.text },
         );
         if (Date.now() - savedAt >= PARTIAL_SAVE_MS) {
           savedAt = Date.now();
@@ -226,6 +280,97 @@ export const useChatStore = create<ChatState>((set, get) => {
       running.delete(answerId);
     }
     saveTurn(conversationId, position);
+    takeNotes(conversationId, position);
+  }
+
+  /**
+   * Con todas las respuestas del turno terminadas, usa la nota de una sola: la elegida o, si no
+   * dejó ninguna que valga, la primera que sí.
+   */
+  function takeNotes(conversationId: string, position: number) {
+    const { turns, conversations, memories, notes, memoryOn } = get();
+    const turn = turns[conversationId]?.[position];
+    const conversation = conversations.find(({ id }) => id === conversationId);
+    if (!turn || !conversation || turn.answers.some(({ status }) => status === 'streaming')) return;
+    const ordered = turn.answers.toSorted(
+      (a, b) => Number(b.id === turn.chosenId) - Number(a.id === turn.chosenId),
+    );
+    const written = ordered.map(({ id }) => drafts.get(id) ?? '');
+    for (const { id } of ordered) drafts.delete(id);
+    if (!memoryOn || !conversation.memory) return;
+    if (!notes.on) return offerNotes(conversationId, turn);
+    if (noted.has(turn.id)) return;
+    for (const note of written) {
+      const { question } = turn;
+      const proposals = reviewNote(note, { question, projectId: conversation.projectId, memories }).filter(
+        ({ text }) => !declined.has(plain(text)),
+      );
+      if (proposals.length === 0) continue;
+      noted.add(turn.id);
+      tell(
+        conversationId,
+        proposals.map((proposal) => writeDown(proposal, conversationId)),
+      );
+      return;
+    }
+  }
+
+  /** Una sola vez, y cuando ya hay más de una conversación: antes no serviría de nada. */
+  function offerNotes(conversationId: string, turn: Turn) {
+    const { notes, conversations } = get();
+    if (notes.offered || conversations.length < 2 || !turn.answers.some(({ status }) => status === 'done'))
+      return;
+    get().setNotes({ offered: true });
+    tell(conversationId, [{ conversationId, type: 'offer' }]);
+  }
+
+  /** Lo nuevo va delante de lo que solo informa. */
+  function tell(conversationId: string, added: News[]) {
+    set(({ news }) => ({
+      news: [
+        ...news.filter(
+          (one) => one.conversationId !== conversationId || one.type === 'ask' || one.type === 'saved',
+        ),
+        ...added,
+      ],
+    }));
+  }
+
+  /** Guarda lo que propuso un modelo, o lo deja por confirmar. Devuelve cómo contarlo. */
+  function writeDown({ ask, replaces: old, ...proposal }: Proposal, conversationId: string): News {
+    const now = Date.now();
+    const fresh: Memory = {
+      ...proposal,
+      id: crypto.randomUUID(),
+      by: 'bolo',
+      conversationId,
+      pending: ask,
+      replaces: old?.id ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    if (old && !ask) {
+      const memory = replacing(old, fresh);
+      storeMemory(memory);
+      return { conversationId, type: 'saved', memory, before: old };
+    }
+    if (get().memories.length >= MAX_MEMORIES) return { conversationId, type: 'full' };
+    storeMemory(fresh);
+    askToKeepData();
+    return ask
+      ? { conversationId, type: 'ask', memory: fresh }
+      : { conversationId, type: 'saved', memory: fresh, before: null };
+  }
+
+  function storeMemory(memory: Memory) {
+    set(({ memories }) => ({ memories: [...memories.filter(({ id }) => id !== memory.id), memory] }));
+    save(saveMemory(memory));
+  }
+
+  function dropNews(memoryIds: string[]) {
+    set(({ news }) => ({
+      news: news.filter((one) => !('memory' in one) || !memoryIds.includes(one.memory.id)),
+    }));
   }
 
   /** Comprueba que hay internet y, si no, lo explica. */
@@ -310,24 +455,27 @@ export const useChatStore = create<ChatState>((set, get) => {
     files: {},
     memories: [],
     memoryOn: true,
+    notes: NO_NOTES,
+    news: [],
     instructions: '',
     comparison: NO_COMPARISON,
     notice: null,
 
     start: async () => {
       try {
-        const [connections, conversations, projects, memories, memoryOn, instructions, comparison] =
+        const [connections, conversations, projects, memories, memoryOn, notes, instructions, comparison] =
           await Promise.all([
             listConnections(),
             listConversations(),
             listProjects(),
             listMemories(),
             loadMemoryOn(),
+            loadNotes(),
             loadInstructions(),
             loadComparison(),
           ]);
         projects.sort(byName);
-        set({ connections, conversations, projects, memories, memoryOn, instructions, comparison });
+        set({ connections, conversations, projects, memories, memoryOn, notes, instructions, comparison });
       } catch (error) {
         console.error(error);
         set({ notice: describeStorageError(error) });
@@ -477,26 +625,69 @@ export const useChatStore = create<ChatState>((set, get) => {
       const now = Date.now();
       const old = memories.find((memory) => memory.id === id);
       const memory: Memory = {
+        ...(old ?? BY_HAND),
+        by: 'person',
         id: old?.id ?? crypto.randomUUID(),
         text,
         projectId,
         createdAt: old?.createdAt ?? now,
         updatedAt: now,
       };
-      set({ memories: [...memories.filter((one) => one !== old), memory] });
-      save(saveMemory(memory));
+      storeMemory(memory);
+      // Escribirlo a mano vale como decir que sí a la misma propuesta.
+      const proposed = memories.filter((one) => one.pending && plain(one.text) === plain(text));
+      get().forget([...proposed.map((one) => one.id)]);
+      dropNews([memory.id]);
       askToKeepData();
       return null;
     },
 
     forget: (memoryIds) => {
+      if (memoryIds.length === 0) return;
       set((state) => ({ memories: state.memories.filter(({ id }) => !memoryIds.includes(id)) }));
+      dropNews(memoryIds);
       save(deleteMemories(memoryIds));
     },
 
     setMemoryOn: (memoryOn) => {
       set({ memoryOn });
       save(saveMemoryOn(memoryOn));
+    },
+
+    setNotes: (change) => {
+      const notes = { ...get().notes, ...change };
+      set(({ news }) => ({ notes, news: news.filter(({ type }) => type !== 'offer') }));
+      save(saveNotes(notes));
+    },
+
+    answerNote: (memoryId, yes) => {
+      const { memories, forget } = get();
+      const proposed = memories.find(({ id }) => id === memoryId);
+      if (!proposed) return;
+      if (!yes) {
+        declined.add(plain(proposed.text));
+        forget([memoryId]);
+        return;
+      }
+      const old = memories.find(({ id }) => id === proposed.replaces);
+      if (old) {
+        forget([memoryId]);
+        storeMemory(replacing(old, proposed));
+      } else {
+        storeMemory({ ...proposed, pending: false, replaces: null, updatedAt: Date.now() });
+        dropNews([memoryId]);
+      }
+    },
+
+    undoNote: ({ memory, before }) => {
+      declined.add(plain(memory.text));
+      get().forget([memory.id]);
+      if (before) storeMemory(before);
+    },
+
+    askBolo: (conversationId) => {
+      if (get().news.some((one) => one.conversationId === conversationId)) return;
+      tell(conversationId, [{ conversationId, type: 'known' }]);
     },
 
     setSending: (conversationId, change) => {
@@ -509,6 +700,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         projects: state.projects.filter(({ id }) => id !== projectId),
         files: without(state.files, [projectId]),
         memories: state.memories.filter((memory) => memory.projectId !== projectId),
+        news: [],
       }));
       editConversations((one) => (one.projectId === projectId ? { ...one, projectId: null } : one));
       writeDraft(projectId, '');
@@ -555,6 +747,9 @@ export const useChatStore = create<ChatState>((set, get) => {
         summary: null,
         includeOthers: false,
       };
+      const texts = newlyRelated(get().memories, calls[0]!.context.report.memory.texts, previous, question);
+      set(({ news }) => ({ news: news.filter((one) => one.conversationId !== conversation.id) }));
+      if (texts.length > 0) tell(conversation.id, [{ conversationId: conversation.id, type: 'told', texts }]);
       ask(conversation, previous, turn, calls);
       return conversation.id;
     },
@@ -640,6 +835,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       set((state) => ({
         turns: without(state.turns, [conversationId]),
         conversations: state.conversations.filter(({ id }) => id !== conversationId),
+        news: state.news.filter((one) => one.conversationId !== conversationId),
       }));
       writeDraft(conversationId, '');
       save(deleteConversation(conversationId));
@@ -663,6 +859,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         conversations,
         projects: projects.sort(byName),
         memories,
+        news: [],
         turns: without(state.turns, imported.conversations),
         files: without(state.files, imported.projects),
       }));
@@ -672,6 +869,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     clearAll: async () => {
       cancelAll(Object.values(get().turns).flat());
       await clearEverything();
+      for (const session of [drafts, noted, declined]) session.clear();
       set({
         connections: [],
         conversations: [],
@@ -680,6 +878,8 @@ export const useChatStore = create<ChatState>((set, get) => {
         files: {},
         memories: [],
         memoryOn: true,
+        notes: NO_NOTES,
+        news: [],
         instructions: '',
         comparison: NO_COMPARISON,
         notice: null,
@@ -722,6 +922,8 @@ export interface Material {
   memories: Memory[];
   files: ProjectFile[];
   reading: Reading;
+  /** Lo que hace falta para encargar que se anote, o `null` si no toca. */
+  notes: { inProject: boolean } | null;
 }
 
 /** Lo que se puede dejar de enviar en una conversación. */
@@ -732,24 +934,48 @@ type Place = Pick<Conversation, 'projectId'> & Sending;
 
 /** El de un proyecto suma lo suyo a lo general. Es `null` si sus archivos aún no se han leído. */
 export function materialFor(
-  state: Pick<ChatState, 'instructions' | 'projects' | 'files' | 'memories' | 'memoryOn'>,
+  state: Pick<ChatState, 'instructions' | 'projects' | 'files' | 'memories' | 'memoryOn' | 'notes'>,
   { projectId, memory, files: withFiles }: Place,
 ): Material | null {
   const project = state.projects.find(({ id }) => id === projectId);
   const files = project && withFiles ? state.files[project.id] : NO_FILES;
   if (!files) return null;
+  const remembering = state.memoryOn && memory;
   return {
     instructions: joinInstructions(state.instructions, project?.instructions),
-    memories: state.memoryOn && memory ? memoriesFor(state.memories, projectId) : NO_MEMORIES,
+    memories: remembering ? memoriesFor(state.memories, projectId) : NO_MEMORIES,
     files,
     reading: project?.reading ?? 'normal',
+    notes: remembering && state.notes.on ? { inProject: project !== undefined } : null,
   };
 }
 
-/** Arma la pregunta para cada modelo. Todos reciben los mismos recuerdos. */
+/** Un recuerdo con lo nuevo, en el sitio que ocupaba. */
+function replacing(old: Memory, { text, topics, conversationId }: Memory): Memory {
+  return { ...old, text, topics, conversationId, by: 'bolo', updatedAt: Date.now() };
+}
+
+/** Los recuerdos enviados que tienen que ver con la pregunta y no se habían contado en la conversación. */
+function newlyRelated(memories: Memory[], sent: string[], previous: Turn[], question: string): string[] {
+  return relatedMemories(
+    memories.filter(({ text, pending }) => !pending && sent.includes(text)),
+    question,
+  )
+    .filter(
+      (memory) =>
+        !previous.some(
+          (turn) =>
+            turn.answers[0]?.context?.memory.texts.includes(memory.text) &&
+            relatedMemories([memory], turn.question).length > 0,
+        ),
+    )
+    .map(({ text }) => text);
+}
+
+/** Arma la pregunta para cada modelo. Todos reciben los mismos recuerdos y el mismo encargo. */
 function composeAll(
   models: ActiveModel[],
-  { memories, ...material }: Material,
+  { memories, notes, ...material }: Material,
   previous: Turn[],
   question: string,
   others: number[] = [],
@@ -757,11 +983,12 @@ function composeAll(
   const { instructions } = material;
   const sizes = [...others, ...models.map(({ contextSize }) => contextSize)];
   const memory = pickMemory(sizes, { memories, instructions, previous, question });
+  const errand = notes ? pickErrand(sizes, { memory, instructions, question, ...notes }) : NO_ERRAND;
   return models.map((active) => {
     const { contextSize, images } = active;
     return {
       active,
-      composed: composeContext({ ...material, memory, previous, question, contextSize, images }),
+      composed: composeContext({ ...material, memory, errand, previous, question, contextSize, images }),
     };
   });
 }

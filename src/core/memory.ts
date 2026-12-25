@@ -1,6 +1,6 @@
 import { fold } from './conversation';
 import { formatCount } from './format';
-import { searchPassages } from './passages';
+import { keywords, searchPassages, sharedWords } from './passages';
 import { estimateTokens } from './tokens';
 
 /** Algo sobre la persona que sirve en otras conversaciones. */
@@ -9,9 +9,28 @@ export interface Memory {
   text: string;
   /** El proyecto al que pertenece, o `null` si vale en todas partes. */
   projectId: string | null;
+  /** Quién lo escribió. Lo que escribe o corrige la persona no se cambia sin preguntarle. */
+  by: 'person' | 'bolo';
+  /** Palabras de las preguntas en las que hace falta: «instalar» no sale en «Uso Linux». */
+  topics: string;
+  /** De qué conversación salió, si lo anotó Bolo. */
+  conversationId: string | null;
+  /** Bolo lo propuso y falta que la persona diga que sí. Hasta entonces no se envía. */
+  pending: boolean;
+  /** Al que sustituye si se confirma. */
+  replaces: string | null;
   createdAt: number;
   updatedAt: number;
 }
+
+/** Lo que tiene un recuerdo escrito a mano. A los de antes de que Bolo anotara les falta. */
+export const BY_HAND = {
+  by: 'person',
+  topics: '',
+  conversationId: null,
+  pending: false,
+  replaces: null,
+} as const satisfies Partial<Memory>;
 
 /**
  * Los recuerdos que se enviaron con una pregunta. Se guarda el texto, no la referencia: un
@@ -48,6 +67,11 @@ export function cleanMemory(text: string): string {
 
 /** Los que valen en una conversación: los generales y los de su proyecto. */
 export function memoriesFor(memories: Memory[], projectId: string | null): Memory[] {
+  return inScope(memories, projectId).filter(({ pending }) => !pending);
+}
+
+/** También los que faltan por confirmar. */
+export function inScope(memories: Memory[], projectId: string | null): Memory[] {
   return memories.filter((memory) => memory.projectId === null || memory.projectId === projectId);
 }
 
@@ -57,7 +81,11 @@ export function whyNotRemember(
   { id, text, projectId }: Pick<Memory, 'text' | 'projectId'> & { id?: string },
 ): string | null {
   if (!text) return 'Escribe algo que recordar.';
-  const same = findSame(memories, { id, text, projectId });
+  // Uno por confirmar no cuenta: escribirlo a mano es confirmarlo.
+  const same = findSame(
+    memories.filter(({ pending }) => !pending),
+    { id, text, projectId },
+  );
   if (same) return `Ya estaba en la memoria: «${same.text}».`;
   if (id === undefined && memories.length >= MAX_MEMORIES) {
     return `La memoria admite ${formatCount(MAX_MEMORIES)} recuerdos. Borra alguno que ya no haga falta.`;
@@ -70,13 +98,13 @@ export function findSame(
   memories: Memory[],
   { id, text, projectId }: Pick<Memory, 'text' | 'projectId'> & { id?: string | undefined },
 ): Memory | undefined {
-  return memoriesFor(memories, projectId).find(
+  return inScope(memories, projectId).find(
     (memory) => memory.id !== id && plain(memory.text) === plain(text),
   );
 }
 
 /** Sin acentos, mayúsculas ni signos, salvo los que cambian el sentido: C++ no es C. */
-function plain(text: string): string {
+export function plain(text: string): string {
   return fold(text)
     .replace(/[^\p{L}\p{N}+#]+/gu, ' ')
     .trim();
@@ -116,7 +144,7 @@ export function pickMemories(
 function byUse(memories: Memory[], question: string, previousQuestion?: string): Memory[] {
   const recent = memories.toSorted((a, b) => b.updatedAt - a.updatedAt);
   if (memoryTokens(memories) <= MAX_MEMORY_TOKENS) return recent;
-  const sources = memories.map((memory) => ({ name: '', content: memory.text, memory }));
+  const sources = memories.map((memory) => ({ name: memory.topics, content: memory.text, memory }));
   const related = searchPassages(sources, question, previousQuestion).map(({ file }) => file.memory);
   return [...new Set([...related, ...recent])];
 }
@@ -124,4 +152,10 @@ function byUse(memories: Memory[], question: string, previousQuestion?: string):
 /** Los recuerdos tal como los lee el modelo, detrás de las instrucciones. */
 export function describeMemory({ texts }: SentMemory): string {
   return texts.length > 0 ? [HEADER, ...texts.map(lineOf)].join('\n') : '';
+}
+
+/** Los que tienen que ver con una pregunta. Solo sirve para contarlo: enviarse, se envían todos. */
+export function relatedMemories(memories: Memory[], question: string): Memory[] {
+  const asked = keywords(question);
+  return memories.filter(({ text, topics }) => sharedWords(keywords(`${text} ${topics}`), asked).length > 0);
 }

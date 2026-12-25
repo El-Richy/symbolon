@@ -1,17 +1,20 @@
 import { expect, test } from 'vitest';
 import { composeContext, messagesOf, pickMemory, sentTokens } from './context';
 import {
+  BY_HAND,
   cleanMemory,
   MAX_MEMORIES,
   MAX_MEMORY,
   MAX_MEMORY_TOKENS,
   memoriesFor,
+  relatedMemories,
   whyNotRemember,
   type Memory,
 } from './memory';
 
 let clock = 0;
 const memory = (text: string, projectId: string | null = null): Memory => ({
+  ...BY_HAND,
   id: `m${++clock}`,
   text,
   projectId,
@@ -94,4 +97,21 @@ test('no guarda vacíos, repetidos ni más de la cuenta', () => {
   expect(whyNotRemember(full, { text: 'Uno más', projectId: null })).toContain('Borra alguno');
   expect(cleanMemory(`uno\n- dos ${'x'.repeat(300)}`)).toHaveLength(MAX_MEMORY);
   expect(cleanMemory('uno\n- dos')).toBe('uno - dos');
+});
+
+test('sabe qué recuerdos tienen que ver con la pregunta', () => {
+  const linux = { ...LINUX, topics: 'instalar, programas, terminal' };
+  const related = (question: string) => relatedMemories([linux], question).length > 0;
+  expect(related('¿Cómo instalo un editor de video?')).toBe(true);
+  expect(related('¿Qué programa me sirve?')).toBe(true);
+  expect(related('¿Funciona en Linux?')).toBe(true);
+  // Palabras que están en cualquier frase.
+  expect(related('¿Cómo uso esto para cocinar?')).toBe(false);
+  expect(related('Hola')).toBe(false);
+});
+
+test('uno por confirmar no se envía, y escribirlo a mano vale', () => {
+  const waiting = { ...LINUX, pending: true };
+  expect(memoriesFor([waiting], null)).toEqual([]);
+  expect(whyNotRemember([waiting], { text: 'Uso Linux Mint', projectId: null })).toBeNull();
 });

@@ -1,11 +1,14 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { useChatStore } from '../chat/store';
 import { fold } from '../core/conversation';
 import { formatCount } from '../core/format';
 import { MAX_MEMORY, MAX_MEMORY_TOKENS, memoryTokens, type Memory } from '../core/memory';
 import type { Project } from '../core/project';
 import { Dialog } from './Dialog';
+import { errandHint } from './errand-hint';
 import { Page } from './Page';
+import { useReturn } from './useReturn';
 
 type Action = { type: 'edit' | 'delete'; memory: Memory } | { type: 'clear' };
 
@@ -18,7 +21,9 @@ export function MemoryScreen() {
   const memories = useChatStore((state) => state.memories);
   const projects = useChatStore((state) => state.projects);
   const memoryOn = useChatStore((state) => state.memoryOn);
-  const { remember, forget, setMemoryOn } = useChatStore.getState();
+  const notes = useChatStore((state) => state.notes);
+  const active = useChatStore((state) => state.connections[0]);
+  const { remember, forget, answerNote, setMemoryOn, setNotes } = useChatStore.getState();
   const [text, setText] = useState('');
   const [projectId, setProjectId] = useState('');
   const [query, setQuery] = useState('');
@@ -27,9 +32,11 @@ export function MemoryScreen() {
   /** Lo que se cambia en el diálogo abierto. */
   const [edited, setEdited] = useState({ text: '', projectId: '' });
 
-  const tokens = memoryTokens(memories.filter((memory) => memory.projectId === null));
+  const pending = memories.filter((memory) => memory.pending);
+  const confirmed = memories.filter((memory) => !memory.pending);
+  const tokens = memoryTokens(confirmed.filter((memory) => memory.projectId === null));
   const wanted = fold(query.trim());
-  const found = memories
+  const found = confirmed
     .filter((memory) => fold(memory.text).includes(wanted))
     .sort((a, b) => b.updatedAt - a.updatedAt);
   const groups = [
@@ -61,7 +68,66 @@ export function MemoryScreen() {
           <input type="checkbox" checked={memoryOn} onChange={(event) => setMemoryOn(event.target.checked)} />
           Usar la memoria
         </label>
+        {memoryOn && (
+          <>
+            <label className="option">
+              <input
+                type="checkbox"
+                aria-describedby="notes-hint"
+                checked={notes.on}
+                onChange={(event) => setNotes({ on: event.target.checked, offered: true })}
+              />
+              Que Bolo anote lo importante
+            </label>
+            <p id="notes-hint" className="px-4 text-sm text-muted">
+              Guarda solo los datos estables, como tu sistema o tu oficio, y pregunta por lo demás. Lo decide
+              el mismo modelo que te responde, y se puede equivocar. Con uno muy pequeño, de los que corren en
+              tu equipo, falla más y hasta puede empeorar la respuesta. {errandHint(active)}
+            </p>
+          </>
+        )}
+        {memoryOn && notes.on && (
+          <label className="option py-2">
+            <input
+              type="checkbox"
+              checked={notes.quiet}
+              onChange={(event) => setNotes({ quiet: event.target.checked })}
+            />
+            Avisar solo con una línea bajo la respuesta
+          </label>
+        )}
       </div>
+
+      {pending.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Por confirmar</h2>
+          <p className="text-sm text-muted">
+            Bolo no sabe si guardarlo. Hasta que digas que sí, no se envía.
+          </p>
+          <ul className="space-y-2">
+            {pending.map((memory) => (
+              <Item key={memory.id} memory={memory} note={replacedBy(memory, memories)}>
+                <button
+                  type="button"
+                  className="button-quiet"
+                  aria-label={`Guardar ${memory.text}`}
+                  onClick={() => answerNote(memory.id, true)}
+                >
+                  Guardar
+                </button>
+                <button
+                  type="button"
+                  className="button-quiet"
+                  aria-label={`Descartar ${memory.text}`}
+                  onClick={() => answerNote(memory.id, false)}
+                >
+                  Descartar
+                </button>
+              </Item>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <form className="space-y-3" onSubmit={handleAdd}>
         <label className="block space-y-1">
@@ -97,9 +163,9 @@ export function MemoryScreen() {
         )}
       </form>
 
-      {memories.length > 0 && (
+      {confirmed.length > 0 && (
         <div className="space-y-4">
-          {memories.length > SEARCHABLE && (
+          {confirmed.length > SEARCHABLE && (
             <input
               type="search"
               className="field w-full"
@@ -114,33 +180,27 @@ export function MemoryScreen() {
               <h2 className="font-semibold wrap-anywhere">{group.title}</h2>
               <ul className="space-y-2">
                 {group.memories.map((memory) => (
-                  <li key={memory.id} className="option flex-wrap justify-between gap-x-3 py-2">
-                    <span className="min-w-0 flex-1 basis-60">
-                      <span className="block wrap-anywhere">{memory.text}</span>
-                      <span className="block text-sm text-muted">{day.format(memory.updatedAt)}</span>
-                    </span>
-                    <span className="-ml-2">
-                      <button
-                        type="button"
-                        className="button-quiet"
-                        aria-label={`Editar ${memory.text}`}
-                        onClick={() => {
-                          setEdited({ text: memory.text, projectId: memory.projectId ?? '' });
-                          setAction({ type: 'edit', memory });
-                        }}
-                      >
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        className="button-quiet"
-                        aria-label={`Borrar ${memory.text}`}
-                        onClick={() => setAction({ type: 'delete', memory })}
-                      >
-                        Borrar
-                      </button>
-                    </span>
-                  </li>
+                  <Item key={memory.id} memory={memory}>
+                    <button
+                      type="button"
+                      className="button-quiet"
+                      aria-label={`Editar ${memory.text}`}
+                      onClick={() => {
+                        setEdited({ text: memory.text, projectId: memory.projectId ?? '' });
+                        setAction({ type: 'edit', memory });
+                      }}
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="button-quiet"
+                      aria-label={`Borrar ${memory.text}`}
+                      onClick={() => setAction({ type: 'delete', memory })}
+                    >
+                      Borrar
+                    </button>
+                  </Item>
                 ))}
               </ul>
             </section>
@@ -206,6 +266,47 @@ export function MemoryScreen() {
         </Dialog>
       )}
     </Page>
+  );
+}
+
+/** El recuerdo al que quiere sustituir uno por confirmar. */
+function replacedBy({ replaces }: Memory, memories: Memory[]): string {
+  const old = memories.find(({ id }) => id === replaces);
+  return old ? `En lugar de «${old.text}». ` : '';
+}
+
+interface ItemProps {
+  memory: Memory;
+  note?: string;
+  children: ReactNode;
+}
+
+function Item({ memory, note = '', children }: ItemProps) {
+  const { here } = useReturn();
+  const { conversationId, by, projectId, pending } = memory;
+  const title = useChatStore((state) => state.conversations.find(({ id }) => id === conversationId)?.title);
+  const project = useChatStore((state) => state.projects.find(({ id }) => id === projectId)?.name);
+  return (
+    <li className="option flex-wrap justify-between gap-x-3 py-2">
+      <span className="min-w-0 flex-1 basis-60">
+        <span className="block wrap-anywhere">{memory.text}</span>
+        <span className="block text-sm wrap-anywhere text-muted">
+          {note}
+          {pending && project && `Solo en ${project}. `}
+          {by === 'bolo' && !pending && 'Lo anotó Bolo. '}
+          {day.format(memory.updatedAt)}
+          {title && (
+            <>
+              , en{' '}
+              <Link to={`/c/${conversationId}`} state={here}>
+                {title}
+              </Link>
+            </>
+          )}
+        </span>
+      </span>
+      <span className="-ml-2">{children}</span>
+    </li>
   );
 }
 

@@ -3,7 +3,8 @@ import type { ContextReport } from './context';
 import { MAX_TITLE, type Conversation } from './conversation';
 import type { Price } from './cost';
 import type { SentFile } from './files';
-import { cleanMemory, NO_MEMORY, type Memory, type SentMemory } from './memory';
+import { BY_HAND, cleanMemory, NO_MEMORY, type Memory, type SentMemory } from './memory';
+import { NO_ERRAND } from './note-taking';
 import type { Range } from './passages';
 import { MAX_PROJECT_NAME, type Project, type ProjectFile } from './project';
 import { settleTurn, type Answer, type Turn, type Usage } from './turn';
@@ -98,6 +99,11 @@ function readMemory(value: unknown): Memory {
     id: id(source.id),
     text,
     projectId: source.projectId == null ? null : id(source.projectId),
+    by: source.by === 'bolo' ? 'bolo' : BY_HAND.by,
+    topics: source.topics == null ? BY_HAND.topics : cleanMemory(string(source.topics)),
+    conversationId: source.conversationId == null ? null : id(source.conversationId),
+    pending: source.pending === true,
+    replaces: source.replaces == null ? null : id(source.replaces),
     createdAt: time(source.createdAt),
     updatedAt: time(source.updatedAt),
   };
@@ -155,11 +161,13 @@ function readAnswer(value: unknown): Answer {
 function readContext(value: unknown): ContextReport {
   const source = record(value);
   const instructions = record(source.instructions);
+  const errand = source.errand == null ? null : record(source.errand);
   return {
     contextSize: count(source.contextSize),
     answerTokens: count(source.answerTokens),
     instructions: { text: string(instructions.text), tokens: count(instructions.tokens) },
     memory: source.memory == null ? NO_MEMORY : readSentMemory(source.memory),
+    errand: errand ? { text: string(errand.text), tokens: count(errand.tokens) } : NO_ERRAND,
     filesFirst: source.filesFirst === true,
     history: list(source.history).map((value) => {
       const item = record(value);

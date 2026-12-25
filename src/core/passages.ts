@@ -135,6 +135,30 @@ export function openingPassages<T extends Source>(files: T[]): Passage<T>[] {
   return files.flatMap(passagesOf).sort((a, b) => a.index - b.index);
 }
 
+/** Las que no dicen de qué se habla, en español y en inglés. */
+const FILLER =
+  'a al algo ante aqui asi aun cada como con cosa cual cuando cuanto de del desde donde el ella en entre era es esta este esto estoy fue ha hace hacer hago hay he hola la las le lo los mas me mi mis mucho muy nada ni no nos o otra otro para pero poco por porque puede puedo que quien quiero se ser si sin sobre solo son soy su sus tambien te tengo tener tiene todo tu tus un una uso usa usar va voy y ya yo ' +
+  'an and are as at be but by can do does for from had has have how i if in is it me my not of on or so that the this to use using was we what when where which who why will with you your';
+const filler = new Set(wordsOf(FILLER));
+
+/** Las palabras de un texto que dicen de qué habla. */
+export function keywords(text: string): string[] {
+  return [...new Set(wordsOf(text))].filter((word) => !filler.has(word));
+}
+
+/** Letras a partir de las que un mismo comienzo es la misma palabra: «instalo» e «instalar». */
+const ROOT = 5;
+
+/** Cuáles de unas palabras están también en otras, aunque cambie la terminación. */
+export function sharedWords(words: string[], others: string[]): string[] {
+  return words.filter((word) =>
+    others.some((other) => {
+      const [short, long] = word.length < other.length ? [word, other] : [other, word];
+      return short === long || (short.length >= ROOT && long.startsWith(short));
+    }),
+  );
+}
+
 /** Las palabras de un texto, sin acentos y casi sin plural ni género, para que «facturas» encuentre «factura». */
 function wordsOf(text: string): string[] {
   return (fold(text).match(/[\p{L}\p{N}]+/gu) ?? []).map((word) =>

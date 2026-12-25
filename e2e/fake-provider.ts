@@ -55,9 +55,32 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown) {
   res.end(JSON.stringify(body));
 }
 
+interface Message {
+  role: string;
+  content: unknown;
+}
+
+/** Con el encargo de anotar, hace lo que haría un modelo: dejar una nota si le cuentan algo. */
+function noteFor(messages: Message[]): string {
+  const [first] = messages;
+  if (first?.role !== 'system' || !String(first.content).includes('<bolo>')) return '';
+  const question = String(messages.at(-1)?.content);
+  const known: [RegExp, kind: string, text: string, rest: string][] = [
+    [/uso linux mint/i, 'dato', 'Uso Linux Mint', 'sistema, instalar, programas'],
+    [/prefiero respuestas cortas/i, 'preferencia', 'Prefiero respuestas cortas', 'explicar'],
+    [/ahora uso mac/i, 'dato', 'Uso Mac', 'instalar | en lugar de: Uso Linux Mint'],
+  ];
+  const lines = known.flatMap(([pattern, kind, text, rest]) => {
+    const quote = pattern.exec(question)?.[0];
+    return quote ? [`<bolo>${kind} | ${text} | ${quote} | ${rest}</bolo>`] : [];
+  });
+  return lines.length > 0 ? `\n\n${lines.join('\n')}` : '';
+}
+
 async function streamReply(
   res: http.ServerResponse,
   { delay, finishReason, contextSize, reasoning }: FakeModel,
+  note: string,
 ) {
   const send = (choice: object) => res.write(`data: ${JSON.stringify({ choices: [choice] })}\n\n`);
   res.writeHead(200, { ...cors, 'content-type': 'text/event-stream' });
@@ -66,7 +89,7 @@ async function streamReply(
     send({ delta: { reasoning: word } });
     await sleep(delay);
   }
-  for (const word of REPLY.match(/\S+\s*/g) ?? []) {
+  for (const word of (REPLY + note).match(/\S+\s*/g) ?? []) {
     if (res.destroyed) return;
     send({ delta: { content: word } });
     await sleep(delay);
@@ -100,9 +123,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     });
   }
   if (req.url === '/v1/chat/completions' && req.method === 'POST') {
-    const { model } = (await json(req)) as { model: string };
+    const { model, messages } = (await json(req)) as { model: string; messages: Message[] };
     const found = MODELS[model];
-    if (found) return streamReply(res, found);
+    if (found) return streamReply(res, found, noteFor(messages));
   }
   sendJson(res, 404, { error: { message: 'Not found' } });
 }

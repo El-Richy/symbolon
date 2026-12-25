@@ -1,96 +1,30 @@
-import { useState, type ReactNode } from 'react';
-import { availableModels, composeSummary, useChatStore } from '../chat/store';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { labelledAnswers, usableSummary } from '../core/comparison';
-import { sentTokens } from '../core/context';
-import { costOf, estimateCost, formatCost } from '../core/cost';
-import { formatCount } from '../core/format';
+import { costOf, formatCost } from '../core/cost';
 import { shortModelName } from '../core/model-name';
 import type { Answer, Turn } from '../core/turn';
-import { distinctNames } from '../providers/names';
-import { Dialog } from './Dialog';
 import { Markdown } from './Markdown';
+
+/** Aparte, para que la app abra antes. Se pide al aparecer el botón: al pulsarlo ya está. */
+const loadDialog = () => import('./SummaryDialog');
+const SummaryDialog = lazy(() => loadDialog().then((module) => ({ default: module.SummaryDialog })));
 
 /** Resumir cuesta otra llamada: se avisa antes y la persona elige quién lo hace. */
 export function SummaryButton({ conversationId, turn }: { conversationId: string; turn: Turn }) {
   const [asking, setAsking] = useState(false);
+  useEffect(() => void loadDialog().catch(() => {}), []);
   return (
     <>
       <button type="button" className="chip bg-raised" onClick={() => setAsking(true)}>
         {turn.summary ? 'Repetir el resumen' : 'Resumir en qué coinciden'}
       </button>
       {asking && (
-        <SummaryDialog conversationId={conversationId} turn={turn} onClose={() => setAsking(false)} />
+        <Suspense>
+          <SummaryDialog conversationId={conversationId} turn={turn} onClose={() => setAsking(false)} />
+        </Suspense>
       )}
     </>
   );
-}
-
-function SummaryDialog({
-  conversationId,
-  turn,
-  onClose,
-}: {
-  conversationId: string;
-  turn: Turn;
-  onClose: () => void;
-}) {
-  const connections = useChatStore((state) => state.connections);
-  const comparison = useChatStore((state) => state.comparison);
-  const summarize = useChatStore((state) => state.summarize);
-  const models = availableModels({ connections, comparison });
-  const [index, setIndex] = useState(0);
-  const names = distinctNames(models);
-  const active = models[index] ?? models[0];
-  const composed = active && composeSummary(turn, active);
-
-  return (
-    <Dialog
-      title="Resumir en qué coinciden y en qué no"
-      confirmLabel="Resumir"
-      onConfirm={() => active && summarize(conversationId, active)}
-      onClose={onClose}
-    >
-      <p>
-        Es una llamada más. El modelo recibe las respuestas como A, B y C, sin saber de quién son, para que no
-        favorezca a ninguna por su nombre.
-      </p>
-      <label className="block space-y-1">
-        <span>Quién lo hace</span>
-        <select
-          className="field w-full"
-          value={index}
-          onChange={(event) => setIndex(Number(event.target.value))}
-        >
-          {models.map(({ baseUrl, model }, position) => (
-            <option key={`${baseUrl} ${model}`} value={position}>
-              {names[position]}
-            </option>
-          ))}
-        </select>
-      </label>
-      {composed && (
-        <p className="text-sm text-muted">
-          {composed.fits
-            ? describeCall({
-                sent: sentTokens(composed.report),
-                answerTokens: composed.report.answerTokens,
-                price: active.price,
-              })
-            : 'Las respuestas no caben en este modelo. Elige otro con más contexto.'}
-        </p>
-      )}
-    </Dialog>
-  );
-}
-
-function describeCall(call: Parameters<typeof estimateCost>[0][number]): string {
-  const { tokens, max, unknown } = estimateCost([call]);
-  const price = unknown
-    ? 'No se sabe cuánto cobra'
-    : max === 0
-      ? 'Es gratis'
-      : `Como mucho, ${formatCost(max)}`;
-  return `Se envían unos ${formatCount(tokens)} tokens. ${price}.`;
 }
 
 interface SummaryProps {

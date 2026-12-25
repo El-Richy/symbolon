@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { shortModelName } from '../core/model-name';
 import type { Turn } from '../core/turn';
 import { AnswerView } from './AnswerView';
+import { BoloNews } from './BoloNews';
 import { ComparisonView } from './ComparisonView';
 
 interface Props {
@@ -30,6 +31,7 @@ export const TurnView = memo(function TurnView({ conversationId, turn, isLast }:
           />
         )
       )}
+      {isLast && <BoloNews conversationId={conversationId} place="answer" />}
     </article>
   );
 });

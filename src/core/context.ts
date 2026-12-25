@@ -1,6 +1,7 @@
 import { describeComparison, otherAnswers, usableSummary, type SentComparison } from './comparison';
 import { describeFiles, filesLimit, imagesOf, NO_FILES, pickFiles, type SentFile } from './files';
 import { describeMemory, NO_MEMORIES, NO_MEMORY, pickMemories, type Memory, type SentMemory } from './memory';
+import { errandFor, NO_ERRAND, type Errand } from './note-taking';
 import type { ProjectFile, Reading } from './project';
 import { estimateTokens, messageTokens } from './tokens';
 import { chosenAnswer, type Turn } from './turn';
@@ -28,6 +29,8 @@ export interface ContextReport {
   answerTokens: number;
   instructions: { text: string; tokens: number };
   memory: SentMemory;
+  /** El encargo de anotar lo importante, si Bolo anota. */
+  errand: Errand;
   /** Los archivos van delante de la conversación. Hasta la 1.2 iban con la última pregunta. */
   filesFirst: boolean;
   /** Turnos anteriores que entraron, con la respuesta que se usó. */
@@ -59,6 +62,8 @@ export interface ContextInput {
   contextSize: number;
   /** Ya elegidos, con `pickMemory`. */
   memory?: SentMemory;
+  /** Igual, con `pickErrand`. */
+  errand?: Errand;
   /** Los archivos del proyecto. */
   files?: ProjectFile[];
   reading?: Reading;
@@ -77,6 +82,7 @@ export function composeContext({
   question,
   contextSize,
   memory = NO_MEMORY,
+  errand = NO_ERRAND,
   files = NO_FILES,
   reading = 'normal',
   images = null,
@@ -89,7 +95,7 @@ export function composeContext({
   const needed = instructionsTokens + questionTokens;
   if (needed > available) return { fits: false, needed, available };
 
-  const room = available - needed - memory.tokens;
+  const room = available - needed - memory.tokens - errand.tokens;
   // La mitad del sitio, o lo que el historial no vaya a usar si es más.
   const filesRoom = files.length > 0 ? Math.max(Math.floor(room / 2), room - historyTokens(previous)) : 0;
   const sentFiles = pickFiles(files, {
@@ -105,6 +111,7 @@ export function composeContext({
     answerTokens,
     instructions: { text, tokens: instructionsTokens },
     memory,
+    errand,
     filesFirst: true,
     ...pickHistory(previous, room - filesTokens),
     questionTokens,
@@ -137,6 +144,26 @@ export function pickMemory(
   const free = size - answerRoom(size) - messageTokens(instructions.trim()) - messageTokens(question);
   const room = Math.min(free, Math.floor(size / 10));
   return pickMemories(memories, { room, question, previousQuestion: previous.at(-1)?.question });
+}
+
+/**
+ * El encargo de anotar, igual para todos los modelos. En uno pequeño no va: ocuparía el sitio de la
+ * conversación, que importa más.
+ */
+export function pickErrand(
+  sizes: number[],
+  {
+    memory,
+    instructions,
+    question,
+    inProject,
+  }: Pick<ContextInput, 'instructions' | 'question'> & { memory: SentMemory; inProject: boolean },
+): Errand {
+  const size = Math.min(...sizes);
+  const errand = errandFor({ inProject, hasMemories: memory.texts.length > 0 });
+  const used = messageTokens(instructions.trim()) + messageTokens(question) + memory.tokens;
+  const room = Math.min(size / 10, size - answerRoom(size) - used);
+  return errand.tokens <= room ? errand : NO_ERRAND;
 }
 
 type TurnVariant = Pick<SentTurn, 'tokens' | 'comparison'>;
@@ -240,7 +267,9 @@ export function partsOf(
       { kind: 'comparison', text: comparison ? describeComparison(turn, comparison) : '' },
     ];
   });
-  const system = [report.instructions.text, describeMemory(report.memory)].filter(Boolean).join('\n\n');
+  const system = [report.instructions.text, describeMemory(report.memory), report.errand.text]
+    .filter(Boolean)
+    .join('\n\n');
   const parts: Part[] = [
     { kind: 'instructions', text: system },
     ...(report.filesFirst ? [filesPart, ...conversation] : [...conversation, filesPart]),
@@ -270,9 +299,10 @@ export function messagesOf(...input: Parameters<typeof partsOf>): ChatMessage[] 
 }
 
 /** Lo que ocupa lo enviado, sin contar el sitio para la respuesta. */
-export function sentTokens({ instructions, memory, history, questionTokens, files }: ContextReport): number {
+export function sentTokens(report: ContextReport): number {
+  const { instructions, memory, errand, history, questionTokens, files } = report;
   return [...history, ...files].reduce(
     (sum, { tokens }) => sum + tokens,
-    instructions.tokens + memory.tokens + questionTokens,
+    instructions.tokens + memory.tokens + errand.tokens + questionTokens,
   );
 }

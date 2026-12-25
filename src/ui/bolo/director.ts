@@ -33,6 +33,8 @@ type Place = 'dock' | 'answer' | 'aside';
  * decide; no lleva la cuenta de lo que pasó antes, así que no se descuadra.
  */
 export class Director {
+  /** Cuando tocan a Bolo. */
+  onTouch: (() => void) | undefined;
   private readonly stage: Stage;
   private readonly bolo: Bolo | null;
   private readonly motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -67,7 +69,10 @@ export class Director {
     if (figure && this.bolo) {
       stage.dockLayer.append(figure);
       this.bolo.spot = this.dockSpot;
-      this.bolo.onTouch = () => this.wake();
+      this.bolo.onTouch = () => {
+        this.wake();
+        this.onTouch?.();
+      };
     }
     main.addEventListener('input', () => this.handleInput(), { signal });
     main.addEventListener('submit', () => (this.asked = true), { signal });
@@ -98,6 +103,12 @@ export class Director {
     this.turnId = turnId;
     this.answer = answer;
     this.run();
+  }
+
+  /** El cuadro cambia de alto con el aviso: Bolo sube con él, y da un botecito si es nuevo. */
+  speak(something: boolean) {
+    this.wake();
+    if (something) this.bolo?.bounce();
   }
 
   stop() {

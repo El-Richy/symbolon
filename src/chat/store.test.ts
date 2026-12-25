@@ -638,3 +638,200 @@ test('las otras respuestas van con las preguntas siguientes mientras se quiera',
   expect(JSON.stringify(sentMessages())).not.toContain('soy dos');
   await allSettled(id);
 });
+
+const noteOf = (text: string, quote: string, kind = 'dato', extra = '') =>
+  `\n\n<bolo>${kind} | ${text} | ${quote} | instalar, programas${extra && ` | ${extra}`}</bolo>`;
+const texts = () => chat().memories.map(({ text }) => text);
+const linuxNote = noteOf('Uso Linux Mint', 'uso Linux Mint');
+
+test('Bolo anota un dato, no se ve en la respuesta y va en otra conversación', async () => {
+  chat().setNotes({ on: true });
+  fetchMock.mockImplementation(async () => reply(`Prueba con otro.${linuxNote}`));
+  const id = ask('uso Linux Mint y no me abre este archivo');
+  await settled(id);
+  expect(sentMessages()[0].content).toContain('<bolo>');
+  expect(lastAnswer(id).text).toBe('Prueba con otro.');
+  expect(texts()).toEqual(['Uso Linux Mint']);
+  expect(chat().memories[0]).toMatchObject({ by: 'bolo', conversationId: id, pending: false });
+  expect(chat().news).toMatchObject([{ type: 'saved', conversationId: id }]);
+  await vi.waitFor(async () => expect((await loadTurns(id))[0]?.answers[0]?.text).toBe('Prueba con otro.'));
+
+  // En otra: va con la pregunta, y Bolo lo cuenta una sola vez.
+  fetchMock.mockImplementation(async () => reply('Usa la terminal.'));
+  const other = ask('¿cómo instalo un editor de video?');
+  expect(sentMessages()[0].content).toContain('- Uso Linux Mint');
+  expect(chat().news).toContainEqual({ type: 'told', conversationId: other, texts: ['Uso Linux Mint'] });
+  await settled(other);
+  ask('¿y cómo instalo otro?', other);
+  expect(chat().news.filter(({ conversationId }) => conversationId === other)).toEqual([]);
+  await settled(other);
+});
+
+test('deshacer lo quita, y no lo vuelve a anotar en esta sesión', async () => {
+  chat().setNotes({ on: true });
+  fetchMock.mockImplementation(async () => reply(`Bien.${linuxNote}`));
+  const id = ask('uso Linux Mint');
+  await settled(id);
+  const [news] = chat().news;
+  if (news?.type !== 'saved') throw new Error('no lo anotó');
+  chat().undoNote(news);
+  expect(texts()).toEqual([]);
+  expect(chat().news).toEqual([]);
+  ask('ya te dije que uso Linux Mint', id);
+  await settled(id);
+  expect(texts()).toEqual([]);
+});
+
+test('pregunta por una preferencia, y hasta que digas que sí no se envía', async () => {
+  chat().setNotes({ on: true });
+  const note = noteOf('Prefiero respuestas cortas', 'prefiero respuestas cortas', 'preferencia');
+  fetchMock.mockImplementationOnce(async () => reply(`Vale.${note}`));
+  fetchMock.mockImplementation(async () => reply('ok'));
+  const id = ask('prefiero respuestas cortas');
+  await settled(id);
+  expect(chat().news).toMatchObject([{ type: 'ask', memory: { pending: true } }]);
+  ask('otra cosa', id);
+  await settled(id);
+  expect(sentMessages()[0].content).not.toContain('- Prefiero');
+  // Aunque no se conteste, queda por confirmar, también después de volver a abrir.
+  await vi.waitFor(async () => {
+    await reopen();
+    expect(chat().memories).toMatchObject([{ pending: true }]);
+  });
+  await chat().open(id);
+  chat().answerNote(chat().memories[0]!.id, true);
+  ask('otra más', id);
+  expect(sentMessages()[0].content).toContain('- Prefiero respuestas cortas');
+  await settled(id);
+});
+
+test('si dices que no, se borra', async () => {
+  chat().setNotes({ on: true });
+  fetchMock.mockImplementation(async () =>
+    reply(`Vale.${noteOf('Me gusta el té', 'me gusta el té', 'preferencia')}`),
+  );
+  const id = ask('me gusta el té');
+  await settled(id);
+  chat().answerNote(chat().memories[0]!.id, false);
+  expect(chat()).toMatchObject({ memories: [], news: [] });
+  ask('que sí, que me gusta el té', id);
+  await settled(id);
+  expect(chat().memories).toEqual([]);
+});
+
+test('un dato que cambia sustituye al anterior, y deshacer lo devuelve', async () => {
+  chat().setNotes({ on: true });
+  fetchMock.mockImplementationOnce(async () => reply(`Bien.${linuxNote}`));
+  const id = ask('uso Linux Mint');
+  await settled(id);
+  const mac = noteOf('Uso Mac', 'ahora uso Mac', 'dato', 'en lugar de: Uso Linux Mint');
+  fetchMock.mockImplementationOnce(async () => reply(`Bien.${mac}`));
+  ask('ahora uso Mac', id);
+  await settled(id);
+  expect(texts()).toEqual(['Uso Mac']);
+  const news = chat().news[0];
+  if (news?.type !== 'saved') throw new Error('no lo cambió');
+  expect(news.before?.text).toBe('Uso Linux Mint');
+  chat().undoNote(news);
+  expect(texts()).toEqual(['Uso Linux Mint']);
+});
+
+test('lo escrito a mano no se cambia sin preguntar', async () => {
+  chat().remember({ text: 'Uso Linux', projectId: null });
+  chat().setNotes({ on: true });
+  const mac = noteOf('Uso Mac', 'ahora uso Mac', 'dato', 'en lugar de: Uso Linux');
+  fetchMock.mockImplementation(async () => reply(`Bien.${mac}`));
+  const id = ask('ahora uso Mac');
+  await settled(id);
+  expect(chat().news).toMatchObject([{ type: 'ask' }]);
+  expect(chat().memories).toMatchObject([
+    { text: 'Uso Linux', pending: false },
+    { text: 'Uso Mac', pending: true },
+  ]);
+  chat().answerNote(chat().memories[1]!.id, true);
+  expect(chat().memories).toMatchObject([{ text: 'Uso Mac', pending: false, replaces: null }]);
+});
+
+test('apagada no encarga ni guarda nada, aunque el modelo deje una nota', async () => {
+  fetchMock.mockImplementation(async () => reply(`Bien.${linuxNote}`));
+  await settled(ask('uso Linux Mint'));
+  expect(JSON.stringify(sentMessages())).not.toContain('<bolo>');
+  chat().setNotes({ on: true });
+  const id = chat().send(null, 'uso Linux Mint', { memory: false })!;
+  await settled(id);
+  expect(JSON.stringify(sentMessages())).not.toContain('<bolo>');
+  expect(texts()).toEqual([]);
+});
+
+test('una respuesta cortada, cancelada o fallida no deja nada guardado', async () => {
+  chat().setNotes({ on: true });
+  const cut = `${event(`Bien.${linuxNote}`)}data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\ndata: [DONE]\n\n`;
+  fetchMock.mockImplementationOnce(async () => new Response(cut));
+  const id = ask('uso Linux Mint');
+  await settled(id);
+  // Se cortó la nota, no la respuesta.
+  expect(lastAnswer(id)).toMatchObject({ text: 'Bien.', cutShort: false });
+
+  const write = openReply();
+  ask('uso Linux Mint, de verdad', id);
+  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  write(event(`Claro.${linuxNote.slice(0, 30)}`));
+  await vi.waitFor(() => expect(lastAnswer(id).text).toBe('Claro.'));
+  chat().cancel(lastAnswer(id).id);
+  await settled(id);
+  expect(lastAnswer(id)).toMatchObject({ status: 'cancelled', text: 'Claro.' });
+  expect(texts()).toEqual([]);
+});
+
+test('al comparar anota una sola vez, con la nota de la elegida o la primera que valga', async () => {
+  chat().setNotes({ on: true });
+  compare('dos');
+  fetchMock.mockImplementation(async (_url, init) => {
+    const own = String(init?.body).includes('"model":"dos"');
+    return reply(own ? `Dos.${noteOf('Mi sistema es Linux Mint', 'uso Linux Mint')}` : 'Uno.');
+  });
+  const id = ask('uso Linux Mint');
+  await allSettled(id);
+  expect(texts()).toEqual(['Mi sistema es Linux Mint']);
+  const errands = turnsOf(id)[0]!.answers.map(({ context }) => context!.errand.text);
+  expect(errands[0]).toBe(errands[1]);
+
+  fetchMock.mockImplementation(async () => reply(`Otra vez.${linuxNote}`));
+  chat().retryOne(id, turnsOf(id)[0]!.answers[0]!.id);
+  await allSettled(id);
+  expect(texts()).toEqual(['Mi sistema es Linux Mint']);
+});
+
+test('ofrece anotar una sola vez, cuando ya hay dos conversaciones', async () => {
+  fetchMock.mockImplementation(async () => reply('ok'));
+  await settled(ask('una'));
+  expect(chat().news).toEqual([]);
+  const id = ask('dos');
+  await settled(id);
+  expect(chat().news).toEqual([{ type: 'offer', conversationId: id }]);
+  chat().setNotes({ on: false });
+  await vi.waitFor(async () => {
+    await reopen();
+    expect(chat().notes).toEqual({ on: false, offered: true, quiet: false });
+  });
+  await settled(ask('tres'));
+  expect(chat().news).toEqual([]);
+});
+
+test('con la memoria llena no borra nada: lo dice', async () => {
+  for (let index = 0; index < 100; index++) chat().remember({ text: `Dato ${index}`, projectId: null });
+  chat().setNotes({ on: true });
+  fetchMock.mockImplementation(async () => reply(`Bien.${linuxNote}`));
+  const id = ask('uso Linux Mint');
+  await settled(id);
+  expect(chat().memories).toHaveLength(100);
+  expect(chat().news).toEqual([{ type: 'full', conversationId: id }]);
+});
+
+test('en un modelo pequeño no se encarga anotar', async () => {
+  chat().setNotes({ on: true });
+  chat().connect({ ...MODEL, contextSize: 2_000 });
+  fetchMock.mockImplementation(async () => reply('ok'));
+  await settled(ask('uso Linux Mint'));
+  expect(JSON.stringify(sentMessages())).not.toContain('<bolo>');
+});
