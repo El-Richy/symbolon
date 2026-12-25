@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ask, connect, replyEnd } from './helpers.ts';
+import { ask, connect, replyEnd, settled } from './helpers.ts';
 
 async function takeNotes(page: Page) {
   await page.goto('/#/memoria');
@@ -117,6 +117,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await connect(page);
     await takeNotes(page);
     const check = async () => {
+      await settled(page);
       expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
       const overflow = () => document.documentElement.scrollWidth - document.documentElement.clientWidth;
       expect(await page.evaluate(overflow)).toBe(0);

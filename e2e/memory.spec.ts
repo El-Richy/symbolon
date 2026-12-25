@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ask, connect, replyEnd } from './helpers.ts';
+import { ask, connect, replyEnd, settled } from './helpers.ts';
 
 async function remember(page: Page, text: string) {
   await page.getByRole('link', { name: 'Memoria' }).click();
@@ -108,6 +108,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await remember(page, `Trabajo en ${'x'.repeat(150)}`);
     await remember(page, 'Uso Linux Mint');
     const check = async () => {
+      await settled(page);
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
       const overflow = () => document.documentElement.scrollWidth - document.documentElement.clientWidth;
       expect(await page.evaluate(overflow)).toBe(0);

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useState } from 'react';
 import { useChatStore } from '../chat/store';
 import type { AnswerProps } from './AnswerView';
+import { CopyIcon, EyeIcon, RetryIcon, ThoughtIcon } from './icons';
 
 /** Aparte, para que la app abra antes. Se pide en cuanto hay una respuesta: al abrirlo ya está. */
 const loadPanel = () => import('./ContextPanel');
@@ -57,17 +58,25 @@ export function AnswerTools({ conversationId, turn, answer, isLast }: Omit<Answe
             className="chip"
             onClick={() => (comparing ? retryOne(conversationId, answer.id) : retry(conversationId))}
           >
+            <RetryIcon />
             Reintentar
           </button>
         )}
         {finished && answer.context && (
           <button {...toggle('context')}>
+            <EyeIcon />
             Qué vio<span className="sr-only"> el modelo</span>
           </button>
         )}
-        {answer.reasoning && <button {...toggle('reasoning')}>Razonamiento</button>}
+        {answer.reasoning && (
+          <button {...toggle('reasoning')}>
+            <ThoughtIcon />
+            Razonamiento
+          </button>
+        )}
         {finished && answer.text && (
           <button type="button" className="chip" onClick={() => void copy()}>
+            <CopyIcon />
             <span aria-live="polite">{copied || 'Copiar'}</span>
           </button>
         )}

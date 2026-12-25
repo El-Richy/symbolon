@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { docx, pdf } from './files.ts';
-import { ask, connect, replyEnd } from './helpers.ts';
+import { ask, connect, replyEnd, settled } from './helpers.ts';
 
 const text = (name: string, content: string | Buffer) => ({
   name,
@@ -197,6 +197,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.getByLabel('Añadir archivos').setInputFiles(files);
     await expect(page.getByRole('alert')).toBeVisible();
     const check = async () => {
+      await settled(page);
       expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       expect(overflow).toBeLessThanOrEqual(0);

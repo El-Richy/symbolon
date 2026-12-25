@@ -22,6 +22,8 @@
   --color-line: light-dark(#00364126, #91ced92e);
   --color-surface: light-dark(#dcf3f8, #002430);
   --color-raised: light-dark(#cdeff5, #003641);
+  /* El cuadro de texto: casi el fondo, para que la luz de abajo destaque. */
+  --color-dock: light-dark(#ffffffd9, #000a12d9);
   --color-mine: light-dark(#003740, #004b57);
   --color-on-mine: #f0fdff;
   --color-danger: light-dark(#aa0400, #ffb476);
@@ -65,6 +67,27 @@
   .capsule {
     @apply min-h-12.5 rounded-full bg-surface p-0.5;
   }
+  /* Todo lo que se pulsa se comporta igual: se aclara al pasar y se hunde un poco al tocar. */
+  .icon-button,
+  .button,
+  .button-primary,
+  .button-quiet,
+  .chip,
+  .model,
+  .nav-item,
+  .row-button,
+  .bubble-button,
+  .send,
+  .tile {
+    transition:
+      background-color 0.2s,
+      color 0.2s,
+      opacity 0.2s,
+      scale 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    &:active:not(:disabled) {
+      scale: 0.96;
+    }
+  }
   .icon-button {
     @apply grid size-11.5 shrink-0 place-items-center rounded-full text-ink hover:bg-raised;
   }
@@ -72,20 +95,36 @@
     @apply flex h-11.5 items-center rounded-full px-4 text-ink no-underline hover:bg-raised;
   }
   .field {
-    @apply min-h-11 rounded-2xl border border-line bg-surface px-4 py-2;
+    @apply min-h-11 rounded-2xl border border-line bg-surface px-4 py-2 transition-colors placeholder:text-muted/70 focus:border-accent/70 focus:outline-none;
+  }
+  select.field {
+    appearance: none;
+    padding-right: 2.75rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%235295a1' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.875rem center;
   }
   .button,
   .button-primary {
-    @apply inline-flex min-h-11 items-center justify-center rounded-full bg-raised px-5 text-ink no-underline disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-raised px-5 text-ink no-underline disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .button:hover:not(:disabled) {
+    background-color: color-mix(in oklab, var(--color-raised), var(--color-ink) 8%);
   }
   .button-primary {
     @apply bg-accent font-medium text-on-accent hover:text-on-accent;
+  }
+  .button-primary:hover:not(:disabled) {
+    background-color: color-mix(in oklab, var(--color-accent), white 12%);
+  }
+  .button-danger {
+    @apply text-danger;
   }
   .button-quiet {
     @apply min-h-6 rounded-full px-2 text-sm text-muted hover:text-ink;
   }
   .chip {
-    @apply inline-flex min-h-11 items-center rounded-full bg-surface px-4 text-[0.9375rem] hover:bg-raised aria-expanded:bg-raised;
+    @apply inline-flex min-h-11 items-center gap-2 rounded-full bg-surface px-4 text-[0.9375rem] hover:bg-raised aria-expanded:bg-raised;
   }
   :is(.chip, .icon-button).chip-on,
   .chip[aria-selected='true'] {
@@ -96,6 +135,120 @@
   }
   .option {
     @apply flex min-h-11 items-center gap-3 rounded-2xl bg-surface px-4;
+  }
+
+  /* Para elegir archivos: el control del navegador va escondido dentro. */
+  .drop {
+    @apply flex min-h-20 cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line text-muted transition-colors hover:border-accent/70 hover:text-ink has-focus-visible:outline-2 has-focus-visible:outline-focus has-disabled:opacity-50;
+  }
+
+  /* Las casillas son interruptores. */
+  input[type='checkbox'] {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 2.5rem;
+    height: 1.5rem;
+    border-radius: 9999px;
+    background: var(--color-line);
+    transition: background-color 0.25s;
+    &::after {
+      content: '';
+      position: absolute;
+      top: 0.1875rem;
+      left: 0.1875rem;
+      width: 1.125rem;
+      height: 1.125rem;
+      border-radius: 50%;
+      background: var(--color-muted);
+      transition:
+        translate 0.3s cubic-bezier(0.34, 1.56, 0.64, 1),
+        background-color 0.25s;
+    }
+    &:checked {
+      background: var(--color-accent);
+    }
+    &:checked::after {
+      translate: 1rem 0;
+      background: var(--color-on-accent);
+    }
+  }
+
+  /* Tarjetas: cada ajuste, en la suya. */
+  .card {
+    @apply space-y-3 rounded-[1.75rem] bg-surface p-5 ring-1 ring-line ring-inset;
+    .field,
+    .option {
+      @apply bg-page;
+    }
+  }
+  .card-title {
+    @apply flex items-center gap-3 font-semibold;
+    > svg {
+      @apply size-9 rounded-full bg-raised p-2 text-muted;
+    }
+  }
+
+  /* Opciones en mosaico, como el tema. El botón de radio cubre todo el mosaico. */
+  .tile {
+    @apply relative grid min-h-24 content-center justify-items-center gap-2 rounded-2xl bg-page p-3 text-center text-sm text-muted ring-1 ring-line ring-inset hover:text-ink;
+    > input {
+      position: absolute;
+      inset: 0;
+      appearance: none;
+      border-radius: inherit;
+    }
+    &:has(:checked) {
+      @apply bg-raised text-ink ring-2 ring-accent;
+    }
+    &:has(:focus-visible) {
+      @apply outline-2 outline-offset-2 outline-focus;
+    }
+  }
+
+  /* La barra lateral y la lista de conversaciones. */
+  .nav-item,
+  .row-button {
+    @apply flex min-h-11 w-full items-center gap-3 rounded-full px-3.5 text-left text-muted no-underline hover:bg-raised hover:text-ink;
+  }
+  .nav-item[aria-current='page'] {
+    @apply bg-raised font-semibold text-ink;
+    > svg {
+      color: var(--color-accent);
+    }
+  }
+  .row {
+    @apply flex items-center rounded-3xl hover:bg-raised/60 has-aria-[current=page]:bg-raised;
+    transition: background-color 0.2s;
+  }
+  .row-link {
+    @apply min-w-0 flex-1 truncate py-2.5 pl-3.5 text-ink no-underline aria-[current=page]:font-semibold;
+  }
+  .row-actions {
+    @apply flex shrink-0 pr-1;
+    > button {
+      @apply grid size-9 place-items-center rounded-full text-muted hover:bg-page hover:text-ink;
+    }
+  }
+  /* Con ratón, las acciones salen encima al pasar o al llegar con el teclado. */
+  @media (hover: hover) {
+    .row {
+      @apply relative;
+    }
+    .row-actions {
+      position: absolute;
+      right: 0;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .row:is(:hover, :focus-within) {
+      .row-actions {
+        opacity: 1;
+      }
+      .row-link {
+        padding-right: 7.25rem;
+      }
+    }
   }
 
   /* Debajo del botón que lo abre. */
@@ -114,12 +267,32 @@
     }
   }
 
+  /* Diálogos y paneles flotantes entran creciendo un poco. */
+  dialog,
+  .popover {
+    transition:
+      opacity 0.2s,
+      scale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1),
+      display 0.3s,
+      overlay 0.3s;
+    transition-behavior: allow-discrete;
+    opacity: 0;
+    scale: 0.92;
+    &:is([open], :popover-open) {
+      opacity: 1;
+      scale: 1;
+      @starting-style {
+        opacity: 0;
+        scale: 0.92;
+      }
+    }
+  }
   /* Evita que, con un diálogo abierto, se desplace la página de detrás. */
   dialog:modal {
     @apply overscroll-contain;
   }
   dialog::backdrop {
-    @apply overflow-hidden overscroll-contain bg-black/50;
+    @apply overflow-hidden overscroll-contain bg-black/50 backdrop-blur-sm;
   }
 
   .markdown {
@@ -190,7 +363,7 @@
     @apply pointer-events-none absolute inset-x-6 top-16 bottom-48 grid place-content-center justify-items-center gap-5 text-center;
   }
   .composer {
-    @apply relative flex flex-wrap items-end gap-1 rounded-[1.875rem] bg-surface p-1.5 ring-[1.5px] ring-line transition-shadow duration-300 focus-within:ring-accent/70;
+    @apply relative flex flex-wrap items-end gap-1 rounded-[1.875rem] bg-dock p-1.5 ring-[1.5px] ring-line backdrop-blur-xl transition-shadow duration-300 focus-within:ring-accent/70;
   }
   /*
    * El globo de Bolo. Sale de su boca: por eso crece desde la esquina de abajo, junto a él, que
@@ -364,30 +537,70 @@
   .light {
     @apply absolute top-0 left-0 opacity-0;
   }
+  /*
+   * Con la barra al lado, se desvanece antes de llegar a los bordes: si no, quedaría un corte.
+   * En el teléfono llega hasta el borde.
+   */
+  .lights,
+  .ambient {
+    @variant md {
+      mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+    }
+  }
   .light-wide {
-    width: 40rem;
-    height: 24rem;
-    margin: -12rem -20rem;
+    width: 84rem;
+    height: 52rem;
+    margin: -26rem -42rem;
     background: radial-gradient(
       closest-side,
-      transparent 8%,
-      light-dark(#91ced94d, #16616e4d) 30%,
-      light-dark(#91ced966, #16616e73) 46%,
-      light-dark(#b1e1ea33, #004b5740) 70%,
+      transparent 4%,
+      light-dark(#91ced966, #16616e80) 24%,
+      light-dark(#91ced980, #16616e8c) 42%,
+      light-dark(#b1e1ea4d, #004b5759) 68%,
       transparent
     );
   }
   .light-near {
-    width: 19rem;
-    height: 14rem;
-    margin: -7rem -9.5rem;
+    width: 40rem;
+    height: 30rem;
+    margin: -15rem -20rem;
     background: radial-gradient(
       closest-side,
-      light-dark(#ffb476b3, #fe67007a),
-      light-dark(#ffd09f80, #c833004d) 42%,
-      light-dark(#ffe5c233, #84000026) 72%,
+      light-dark(#ffb476b3, #fe670075),
+      light-dark(#ffd09f80, #c833004d) 40%,
+      light-dark(#ffe5c233, #84000026) 70%,
       transparent
     );
+  }
+
+  /* La misma luz, quieta, al pie de las demás pantallas. */
+  .ambient {
+    position: absolute;
+    inset: auto 0 0;
+    height: 55%;
+    pointer-events: none;
+    z-index: -1;
+    background:
+      radial-gradient(34% 45% at 50% 108%, light-dark(#ffb47659, #fe670038), transparent 100%),
+      radial-gradient(70% 90% at 50% 112%, light-dark(#91ced973, #16616e73), transparent 100%);
+  }
+}
+
+/* Las pantallas entran subiendo, una pieza detrás de otra. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    .page > * {
+      animation: rise 0.45s cubic-bezier(0.25, 1, 0.5, 1) backwards;
+    }
+    .page > :nth-child(3) {
+      animation-delay: 60ms;
+    }
+    .page > :nth-child(4) {
+      animation-delay: 120ms;
+    }
+    .page > :nth-child(n + 5) {
+      animation-delay: 180ms;
+    }
   }
 }
 

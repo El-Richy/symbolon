@@ -9,6 +9,7 @@ import { Dialog } from './Dialog';
 import { errandHint } from './errand-hint';
 import { Page } from './Page';
 import { useReturn } from './useReturn';
+import { MemoryIcon, PencilIcon, TrashIcon } from './icons';
 
 type Action = { type: 'edit' | 'delete'; memory: Memory } | { type: 'clear' };
 
@@ -57,8 +58,8 @@ export function MemoryScreen() {
   };
 
   return (
-    <Page title="Memoria" className="space-y-8">
-      <div className="space-y-3">
+    <Page title="Memoria" icon={<MemoryIcon />} className="space-y-4">
+      <section className="card">
         <p className="text-muted">
           Cosas sobre ti que sirven en otras conversaciones: qué sistema usas, a qué te dedicas. Se guardan en
           este navegador y van con cada pregunta al proveedor del modelo, así que no escribas claves ni
@@ -96,10 +97,10 @@ export function MemoryScreen() {
             Avisar solo con una línea bajo la respuesta
           </label>
         )}
-      </div>
+      </section>
 
       {pending.length > 0 && (
-        <section className="space-y-2">
+        <section className="card ring-accent/60">
           <h2 className="font-semibold">Por confirmar</h2>
           <p className="text-sm text-muted">
             Bolo no sabe si guardarlo. Hasta que digas que sí, no se envía.
@@ -109,7 +110,7 @@ export function MemoryScreen() {
               <Item key={memory.id} memory={memory} note={replacedBy(memory, memories)}>
                 <button
                   type="button"
-                  className="button-quiet"
+                  className="button min-h-9 bg-accent px-4 text-sm font-medium text-on-accent"
                   aria-label={`Guardar ${memory.text}`}
                   onClick={() => answerNote(memory.id, true)}
                 >
@@ -117,7 +118,7 @@ export function MemoryScreen() {
                 </button>
                 <button
                   type="button"
-                  className="button-quiet"
+                  className="button min-h-9 px-4 text-sm"
                   aria-label={`Descartar ${memory.text}`}
                   onClick={() => answerNote(memory.id, false)}
                 >
@@ -129,7 +130,7 @@ export function MemoryScreen() {
         </section>
       )}
 
-      <form className="space-y-3" onSubmit={handleAdd}>
+      <form className="card" onSubmit={handleAdd}>
         <label className="block space-y-1">
           <span className="font-semibold">Algo que recordar</span>
           <input
@@ -164,7 +165,7 @@ export function MemoryScreen() {
       </form>
 
       {confirmed.length > 0 && (
-        <div className="space-y-4">
+        <div className="card">
           {confirmed.length > SEARCHABLE && (
             <input
               type="search"
@@ -183,22 +184,24 @@ export function MemoryScreen() {
                   <Item key={memory.id} memory={memory}>
                     <button
                       type="button"
-                      className="button-quiet"
+                      className="icon-button text-muted"
+                      title="Editar"
                       aria-label={`Editar ${memory.text}`}
                       onClick={() => {
                         setEdited({ text: memory.text, projectId: memory.projectId ?? '' });
                         setAction({ type: 'edit', memory });
                       }}
                     >
-                      Editar
+                      <PencilIcon />
                     </button>
                     <button
                       type="button"
-                      className="button-quiet"
+                      className="icon-button text-muted"
+                      title="Borrar"
                       aria-label={`Borrar ${memory.text}`}
                       onClick={() => setAction({ type: 'delete', memory })}
                     >
-                      Borrar
+                      <TrashIcon />
                     </button>
                   </Item>
                 ))}
@@ -213,7 +216,8 @@ export function MemoryScreen() {
                 : `Los generales ocupan unos ${formatCount(tokens)} tokens en cada pregunta.`}
             </p>
           )}
-          <button type="button" className="button" onClick={() => setAction({ type: 'clear' })}>
+          <button type="button" className="button button-danger" onClick={() => setAction({ type: 'clear' })}>
+            <TrashIcon />
             Borrar todos…
           </button>
         </div>
@@ -305,7 +309,7 @@ function Item({ memory, note = '', children }: ItemProps) {
           )}
         </span>
       </span>
-      <span className="-ml-2">{children}</span>
+      <span className="flex gap-1">{children}</span>
     </li>
   );
 }

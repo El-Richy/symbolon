@@ -7,6 +7,7 @@ import { ModelFields } from './ModelFields';
 import { Page } from './Page';
 import { useModelPick } from './useModelPick';
 import { useReturn } from './useReturn';
+import { PlugIcon } from './icons';
 
 export function ConnectionScreen() {
   const connections = useChatStore((state) => state.connections);
@@ -59,12 +60,12 @@ export function ConnectionScreen() {
   };
 
   return (
-    <Page title="Conecta un modelo" back={active !== undefined} className="space-y-6">
-      <p className="text-muted">
+    <Page title="Conecta un modelo" icon={<PlugIcon />} back={active !== undefined} className="space-y-4">
+      <p className="px-2 text-muted">
         Symbolon habla directamente con el proveedor que elijas. Tu clave solo se le envía a él. Se guarda en
         este navegador, sin cifrar: no la dejes en un equipo compartido.
       </p>
-      <form className="space-y-4" onSubmit={handleSubmit}>
+      <form className="card space-y-4" onSubmit={handleSubmit}>
         <label className="block space-y-1">
           <span>Proveedor</span>
           <select

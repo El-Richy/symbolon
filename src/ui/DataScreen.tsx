@@ -6,6 +6,7 @@ import { describeStorageError } from '../storage/db';
 import { resetAppearance } from './appearance';
 import { Dialog } from './Dialog';
 import { Page } from './Page';
+import { DataIcon, DownloadIcon, TrashIcon, UploadIcon } from './icons';
 
 type Result = { ok: boolean; text: string };
 
@@ -56,8 +57,8 @@ export function DataScreen() {
   };
 
   return (
-    <Page title="Tus datos" className="space-y-8">
-      <p className="text-muted">
+    <Page title="Tus datos" icon={<DataIcon />} className="space-y-4">
+      <p className="px-2 text-muted">
         Todo se guarda solo en este navegador. Si borras sus datos, se pierde: exporta una copia de vez en
         cuando.
       </p>
@@ -66,8 +67,11 @@ export function DataScreen() {
           {result.text}
         </p>
       )}
-      <section className="space-y-2">
-        <h2 className="font-semibold">Exportar</h2>
+      <section className="card">
+        <h2 className="card-title">
+          <DownloadIcon />
+          Exportar
+        </h2>
         <p>
           Un archivo con todas tus conversaciones, los proyectos con sus archivos y la memoria, sin claves.
           Incluye lo que vio el modelo en cada respuesta, también tus instrucciones.
@@ -76,26 +80,36 @@ export function DataScreen() {
           Exportar
         </button>
       </section>
-      <section className="space-y-2">
-        <h2 className="font-semibold">Importar</h2>
+      <section className="card">
+        <h2 className="card-title">
+          <UploadIcon />
+          Importar
+        </h2>
         <p>
           Añade lo de una copia a lo que ya tienes. Si algo está en los dos sitios, queda lo más reciente.
         </p>
-        <input
-          type="file"
-          className="field w-full"
-          aria-label="Copia para importar"
-          accept="application/json,.json"
-          onChange={(event) => void handleImport(event)}
-        />
+        <label className="drop">
+          <input
+            type="file"
+            className="sr-only"
+            aria-label="Copia para importar"
+            accept="application/json,.json"
+            onChange={(event) => void handleImport(event)}
+          />
+          <UploadIcon />
+          Elegir una copia
+        </label>
       </section>
-      <section className="space-y-2">
-        <h2 className="font-semibold">Borrar todo</h2>
+      <section className="card">
+        <h2 className="card-title">
+          <TrashIcon />
+          Borrar todo
+        </h2>
         <p>
           Borra de este navegador las conversaciones, los proyectos, la memoria, los borradores, las
           instrucciones y las claves.
         </p>
-        <button type="button" className="button" onClick={() => setConfirming(true)}>
+        <button type="button" className="button button-danger" onClick={() => setConfirming(true)}>
           Borrar todo…
         </button>
       </section>

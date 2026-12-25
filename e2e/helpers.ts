@@ -16,3 +16,14 @@ export async function ask(page: Page, question: string) {
 
 /** El final de la respuesta del proveedor falso. */
 export const replyEnd = (page: Page) => page.getByRole('link', { name: 'rastro' });
+
+/** Espera a que terminen las entradas: a medio aparecer, el contraste sale mal medido. */
+export const settled = (page: Page) =>
+  page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => {})),
+    ),
+  );

@@ -58,7 +58,7 @@ export function Stage({ main, flow, turn, answer, saying, onTouch }: Props) {
 
   return (
     <>
-      <div ref={lights} className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
+      <div ref={lights} className="lights pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
         <div className="light light-wide" />
         <div className="light light-near" />
       </div>

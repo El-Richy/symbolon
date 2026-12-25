@@ -17,6 +17,7 @@ import { readFile } from '../files/read';
 import { Dialog } from './Dialog';
 import { NotFound } from './NotFound';
 import { Page } from './Page';
+import { CloseIcon, NewIcon, ProjectIcon, TrashIcon, UploadIcon } from './icons';
 
 export function ProjectScreen() {
   const { projectId } = useParams();
@@ -33,27 +34,29 @@ function ProjectSettings({ project }: { project: Project }) {
   const own = conversations.filter(({ projectId }) => projectId === project.id);
 
   return (
-    <Page title={project.name} className="space-y-8">
+    <Page title={project.name} icon={<ProjectIcon />} className="space-y-4">
       <Link to={`/p/${project.id}/nueva`} className="button-primary w-full">
+        <NewIcon />
         Conversar en este proyecto
       </Link>
       <Files project={project} />
       <Details project={project} />
       {own.length > 0 && (
-        <section className="space-y-2">
+        <section className="card">
           <h2 className="font-semibold">Conversaciones</h2>
-          <ul className="space-y-1">
+          <ul>
             {own.map(({ id, title }) => (
               <li key={id}>
-                <Link to={`/c/${id}`} className="block truncate py-1.5">
-                  {title}
+                <Link to={`/c/${id}`} className="nav-item -mx-1">
+                  <span className="truncate">{title}</span>
                 </Link>
               </li>
             ))}
           </ul>
         </section>
       )}
-      <button type="button" className="button" onClick={() => setConfirming(true)}>
+      <button type="button" className="button button-danger" onClick={() => setConfirming(true)}>
+        <TrashIcon />
         Borrar proyecto…
       </button>
       {confirming && (
@@ -105,7 +108,7 @@ function Files({ project }: { project: Project }) {
   };
 
   return (
-    <section className="space-y-3">
+    <section className="card">
       <h2 className="font-semibold">Archivos</h2>
       <p className="text-muted">
         PDF, Word, imágenes y cualquier archivo de texto. Se leen y se guardan en este navegador. Lo que haga
@@ -118,17 +121,18 @@ function Files({ project }: { project: Project }) {
               <FileName file={file} />
               <button
                 type="button"
-                className="button-quiet"
+                className="icon-button text-muted"
+                title="Quitar"
                 aria-label={`Quitar ${file.name}`}
                 onClick={() => removeFile(project.id, file.id)}
               >
-                Quitar
+                <CloseIcon />
               </button>
             </li>
           ))}
         </ul>
       )}
-      <label className="button w-fit cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-accent has-disabled:opacity-50">
+      <label className="drop">
         <input
           type="file"
           multiple
@@ -136,6 +140,7 @@ function Files({ project }: { project: Project }) {
           disabled={!files || reading !== ''}
           onChange={(event) => void handleAdd(event)}
         />
+        <UploadIcon />
         Añadir archivos
       </label>
       <p role="status" className="text-sm text-muted">
@@ -254,7 +259,7 @@ function Details({ project }: { project: Project }) {
   };
 
   return (
-    <form className="space-y-4" onSubmit={handleSubmit} onChange={() => setDone(false)}>
+    <form className="card space-y-4" onSubmit={handleSubmit} onChange={() => setDone(false)}>
       <label className="block space-y-1">
         <span className="font-semibold">Nombre</span>
         <input

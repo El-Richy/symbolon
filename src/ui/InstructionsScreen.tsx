@@ -4,6 +4,7 @@ import { messageTokens } from '../core/tokens';
 import { formatCount } from '../core/format';
 import { MAX_INSTRUCTIONS } from '../core/project';
 import { Page } from './Page';
+import { InstructionsIcon } from './icons';
 
 export function InstructionsScreen() {
   const saved = useChatStore((state) => state.instructions);
@@ -17,12 +18,12 @@ export function InstructionsScreen() {
   };
 
   return (
-    <Page title="Instrucciones" className="space-y-6">
-      <p className="text-muted">
+    <Page title="Instrucciones" icon={<InstructionsIcon />} className="space-y-4">
+      <p className="px-2 text-muted">
         Se envían a cualquier modelo antes de cada mensaje. Sirven para decir cómo quieres que te responda. Un
         cambio vale desde el siguiente mensaje.
       </p>
-      <form className="space-y-4" onSubmit={(event) => void handleSubmit(event)}>
+      <form className="card" onSubmit={(event) => void handleSubmit(event)}>
         <textarea
           className="field w-full"
           aria-label="Instrucciones generales"

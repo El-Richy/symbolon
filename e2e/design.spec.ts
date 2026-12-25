@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ask, connect, replyEnd } from './helpers.ts';
+import { ask, connect, replyEnd, settled } from './helpers.ts';
 
 /** En qué capa está Bolo: sobre el cuadro de texto o dentro de la conversación. */
 const boloIsUp = (page: Page) => page.locator('.chat-scroll .bolo-host');
@@ -114,6 +114,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 async function check(page: Page, screen: string) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   expect(overflow, `${screen}: se sale de la pantalla`).toBe(0);
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(
     violations.map(({ id, nodes }) => `${screen}: ${id} en ${nodes.map(({ html }) => html).join(' ')}`),

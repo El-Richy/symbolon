@@ -9,6 +9,7 @@ import { ConnectionLink } from './ConnectionLink';
 import { ModelFields } from './ModelFields';
 import { Page } from './Page';
 import { useModelPick } from './useModelPick';
+import { CompareIcon } from './icons';
 
 export function CompareScreen() {
   const connections = useChatStore((state) => state.connections);
@@ -23,15 +24,15 @@ export function CompareScreen() {
   };
 
   return (
-    <Page title="Comparar modelos" className="space-y-6">
-      <p className="text-muted">
+    <Page title="Comparar modelos" icon={<CompareIcon />} className="space-y-4">
+      <p className="px-2 text-muted">
         Haz la misma pregunta a dos o tres modelos y mira en qué coinciden. Cada uno es una llamada aparte,
         con su propio costo.
       </p>
       <ul className="space-y-2">
         <li className="option justify-between py-2">
           <ModelName {...active} />
-          <ConnectionLink>Cambiar</ConnectionLink>
+          <ConnectionLink className="button min-h-9 shrink-0 px-4 text-sm">Cambiar</ConnectionLink>
         </li>
         {others.map(({ baseUrl, model }) => (
           <li key={`${baseUrl} ${model}`} className="option justify-between py-2">
@@ -96,7 +97,7 @@ function AddModel({ connections }: { connections: SavedModel[] }) {
   };
 
   return (
-    <form className="space-y-4" onSubmit={handleSubmit}>
+    <form className="card space-y-4" onSubmit={handleSubmit}>
       <h2 className="font-semibold">Añadir un modelo</h2>
       <label className="block space-y-1">
         <span>Proveedor</span>

@@ -4,8 +4,28 @@ import { useChatStore } from '../chat/store';
 import { groupByDate, MAX_TITLE, searchByTitle, type Conversation } from '../core/conversation';
 import { MAX_PROJECT_NAME } from '../core/project';
 import { Dialog } from './Dialog';
+import {
+  AppearanceIcon,
+  DataIcon,
+  InstructionsIcon,
+  MemoryIcon,
+  MoveIcon,
+  NewProjectIcon,
+  PencilIcon,
+  PlusIcon,
+  ProjectIcon,
+  SearchIcon,
+  TrashIcon,
+} from './icons';
 
 type Action = { type: 'rename' | 'move' | 'delete'; conversation: Conversation } | { type: 'project' };
+
+const SETTINGS = [
+  ['/instrucciones', 'Instrucciones', InstructionsIcon],
+  ['/memoria', 'Memoria', MemoryIcon],
+  ['/apariencia', 'Apariencia', AppearanceIcon],
+  ['/datos', 'Tus datos', DataIcon],
+] as const;
 
 export function ConversationList() {
   const conversations = useChatStore((state) => state.conversations);
@@ -22,52 +42,60 @@ export function ConversationList() {
   const groups = groupByDate(searchByTitle(conversations, query), new Date());
 
   return (
-    <nav aria-label="Conversaciones" className="flex min-h-0 flex-1 flex-col gap-4">
+    <nav aria-label="Conversaciones" className="flex min-h-0 flex-1 flex-col gap-3">
       <NavLink to="/" className="button-primary">
+        <PlusIcon />
         Nueva conversación
       </NavLink>
       {conversations.length > 0 && (
-        <input
-          type="search"
-          className="field"
-          aria-label="Buscar por título"
-          placeholder="Buscar por título"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
+        <label className="relative block">
+          <span className="pointer-events-none absolute inset-y-0 left-3.5 grid place-items-center text-muted">
+            <SearchIcon />
+          </span>
+          <input
+            type="search"
+            className="field w-full rounded-full bg-page pl-11"
+            aria-label="Buscar por título"
+            placeholder="Buscar por título"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
       )}
-      <div className="-mx-2 min-h-0 flex-1 space-y-4 overflow-y-auto px-2">
+      <div className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1">
         {!query && (
           <section>
-            <h2 className="text-sm text-muted">Proyectos</h2>
+            <h2 className="px-3.5 text-sm text-muted">Proyectos</h2>
             <ul>
               {projects.map(({ id, name }) => (
                 <li key={id}>
-                  <NavLink to={`/p/${id}`} className={rowClass}>
-                    {name}
+                  <NavLink to={`/p/${id}`} className="nav-item">
+                    <ProjectIcon />
+                    <span className="truncate">{name}</span>
                   </NavLink>
                 </li>
               ))}
             </ul>
             <button
               type="button"
-              className="button-quiet -ml-2"
+              className="row-button"
               onClick={() => {
                 setValue('');
                 setAction({ type: 'project' });
               }}
             >
+              <NewProjectIcon />
               Nuevo proyecto
             </button>
           </section>
         )}
         {groups.map((group) => (
           <section key={group.label}>
-            <h2 className="text-sm text-muted">{group.label}</h2>
-            <ul>
+            <h2 className="px-3.5 text-sm text-muted">{group.label}</h2>
+            <ul className="space-y-0.5">
               {group.conversations.map((conversation) => (
-                <li key={conversation.id} className="py-1.5">
-                  <NavLink to={`/c/${conversation.id}`} className={rowClass}>
+                <li key={conversation.id} className="row">
+                  <NavLink to={`/c/${conversation.id}`} className="row-link">
                     {conversation.title}
                     {projectName(conversation.projectId) && (
                       <span className="block truncate text-sm font-normal text-muted">
@@ -75,38 +103,38 @@ export function ConversationList() {
                       </span>
                     )}
                   </NavLink>
-                  <div className="-ml-2">
+                  <div className="row-actions">
                     <button
                       type="button"
-                      className="button-quiet"
                       aria-label={`Renombrar ${conversation.title}`}
+                      title="Renombrar"
                       onClick={() => {
                         setValue(conversation.title);
                         setAction({ type: 'rename', conversation });
                       }}
                     >
-                      Renombrar
+                      <PencilIcon />
                     </button>
                     {projects.length > 0 && (
                       <button
                         type="button"
-                        className="button-quiet"
                         aria-label={`Mover ${conversation.title}`}
+                        title="Mover"
                         onClick={() => {
                           setValue(conversation.projectId ?? '');
                           setAction({ type: 'move', conversation });
                         }}
                       >
-                        Mover
+                        <MoveIcon />
                       </button>
                     )}
                     <button
                       type="button"
-                      className="button-quiet"
                       aria-label={`Borrar ${conversation.title}`}
+                      title="Borrar"
                       onClick={() => setAction({ type: 'delete', conversation })}
                     >
-                      Borrar
+                      <TrashIcon />
                     </button>
                   </div>
                 </li>
@@ -114,13 +142,15 @@ export function ConversationList() {
             </ul>
           </section>
         ))}
-        {query && groups.length === 0 && <p className="text-muted">Ningún título coincide.</p>}
+        {query && groups.length === 0 && <p className="px-3.5 text-muted">Ningún título coincide.</p>}
       </div>
-      <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-sm">
-        <NavLink to="/instrucciones">Instrucciones</NavLink>
-        <NavLink to="/memoria">Memoria</NavLink>
-        <NavLink to="/apariencia">Apariencia</NavLink>
-        <NavLink to="/datos">Tus datos</NavLink>
+      <div className="border-t border-line pt-2">
+        {SETTINGS.map(([to, label, Drawn]) => (
+          <NavLink key={to} to={to} className="nav-item">
+            <Drawn />
+            {label}
+          </NavLink>
+        ))}
       </div>
 
       {action?.type === 'rename' && (
@@ -201,8 +231,4 @@ export function ConversationList() {
       )}
     </nav>
   );
-}
-
-function rowClass({ isActive }: { isActive: boolean }) {
-  return `-mx-2 block truncate rounded-xl px-2 py-1.5 text-ink no-underline ${isActive ? 'bg-raised font-semibold' : ''}`;
 }
