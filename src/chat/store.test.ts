@@ -372,7 +372,7 @@ test('si la pregunta no cabe en uno, no se envía a ninguno y dice en cuál', ()
   expect(chat().notice).toContain('en chico caben');
 });
 
-test('el resumen es otra llamada, sin nombres, y no entra en la conversación', async () => {
+test('el resumen es otra llamada, sin nombres, y acompaña a la pregunta siguiente', async () => {
   compare('dos');
   replyByModel();
   const id = ask('hola');
@@ -386,6 +386,9 @@ test('el resumen es otra llamada, sin nombres, y no entra en la conversación', 
   ask('sigue', id);
   await allSettled(id);
   expect(sentMessages()).toHaveLength(3);
+  expect(sentMessages()[1].content).toBe('soy demo');
+  expect(sentMessages()[2].content).toMatch(/sigue con la A[^]*<resumen>\nsoy demo\n<\/resumen>\n\nsigue$/);
+  expect(sentMessages()[2].content).not.toContain('soy dos');
   await vi.waitFor(async () => expect((await loadTurns(id))[0]?.summary?.text).toBe('soy demo'));
 });
 
@@ -460,7 +463,7 @@ test('al volver a abrir, no se pregunta en un proyecto hasta leer sus archivos',
   expect(chat().send(id, 'otra')).toBeNull();
   await chat().openProject(project);
   ask('otra', id);
-  expect(sentMessages().at(-1).content).toContain('Kiwi');
+  expect(sentMessages()[0].content).toContain('Kiwi');
 });
 
 test('borrar un proyecto deja sus conversaciones, y una se puede mover a otro', async () => {
@@ -474,7 +477,7 @@ test('borrar un proyecto deja sus conversaciones, y una se puede mover a otro', 
   expect(chat().conversations[0]?.projectId).toBeNull();
   chat().move(id, two);
   ask('otra', id);
-  expect(sentMessages().at(-1).content).toContain('Kiwi');
+  expect(sentMessages()[0].content).toContain('Kiwi');
 });
 
 test('hay un tope de imágenes por proyecto', () => {
@@ -564,4 +567,26 @@ test('al comparar, todos reciben los mismos recuerdos, también al reintentar un
   expect(memories()[0]).toEqual(memories()[1]);
   chat().retryOne(id, turnsOf(id)[0]!.answers[0]!.id);
   expect(memories()[0]).toEqual(memories()[1]);
+});
+
+test('las otras respuestas van con las preguntas siguientes mientras se quiera', async () => {
+  compare('dos');
+  replyByModel();
+  const id = ask('hola');
+  await allSettled(id);
+  chat().includeOthers(id, turnsOf(id)[0]!.id, true);
+  ask('sigue', id);
+  await allSettled(id);
+  expect(sentMessages().at(-1).content).toMatch(/<respuesta letra="B">\nsoy dos\n<\/respuesta>\n\nsigue$/);
+
+  // Se quita más adelante, también después de volver a abrir.
+  await vi.waitFor(async () => {
+    await reopen();
+    await chat().open(id);
+    expect(turnsOf(id).map(({ includeOthers }) => includeOthers)).toEqual([true, false]);
+  });
+  chat().includeOthers(id, turnsOf(id)[0]!.id, false);
+  ask('otra', id);
+  expect(JSON.stringify(sentMessages())).not.toContain('soy dos');
+  await allSettled(id);
 });

@@ -1,5 +1,8 @@
 import { useId, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
-import { labelledAnswers, sawLess } from '../core/comparison';
+import { labelledAnswers, otherAnswers, sawLess } from '../core/comparison';
+import { formatCount } from '../core/format';
+import { estimateTokens } from '../core/tokens';
+import { useChatStore } from '../chat/store';
 import { distinctNames } from '../providers/names';
 import { isBusy, phaseOf, type Phase, type Turn } from '../core/turn';
 import { AnswerView } from './AnswerView';
@@ -13,10 +16,13 @@ interface Props {
 
 /**
  * Varias respuestas a la misma pregunta. Cuando la conversación sigue, queda a la vista solo
- * la elegida: es la única que los modelos leen después.
+ * la elegida, que es con la que siguen los modelos.
  */
 export function ComparisonView({ conversationId, turn, isLast }: Props) {
   const [expanded, setExpanded] = useState<boolean | null>(null);
+  // Al desmarcarlo en un turno recogido no puede desaparecer: no se podría deshacer.
+  const [included, setIncluded] = useState(turn.includeOthers);
+  if (turn.includeOthers && !included) setIncluded(true);
   const wide = useWide();
   const names = distinctNames(turn.answers);
   const open = expanded ?? isLast;
@@ -54,6 +60,7 @@ export function ComparisonView({ conversationId, turn, isLast }: Props) {
           />
         )
       )}
+      {(open || included) && !isBusy([turn]) && <IncludeOthers conversationId={conversationId} turn={turn} />}
       {open && turn.summary ? (
         <SummaryView turn={turn} names={names} summary={turn.summary} isLast={isLast}>
           {summaryButton}
@@ -67,6 +74,31 @@ export function ComparisonView({ conversationId, turn, isLast }: Props) {
         </button>
       )}
     </>
+  );
+}
+
+/** Cuesta en cada mensaje que sigue, así que dice cuánto y se puede quitar más adelante. */
+function IncludeOthers({ conversationId, turn }: Omit<Props, 'isLast'>) {
+  const includeOthers = useChatStore((state) => state.includeOthers);
+  const hint = useId();
+  const others = otherAnswers(turn);
+  const tokens = others.reduce((sum, { answer }) => sum + estimateTokens(answer.text), 0);
+  if (others.length === 0) return null;
+  return (
+    <div className="space-y-1">
+      <label className="option w-fit text-[0.9375rem]">
+        <input
+          type="checkbox"
+          aria-describedby={hint}
+          checked={turn.includeOthers}
+          onChange={(event) => includeOthers(conversationId, turn.id, event.target.checked)}
+        />
+        {others.length === 1 ? 'Incluir la otra respuesta' : 'Incluir las otras respuestas'}
+      </label>
+      <p id={hint} className="px-4 text-sm text-muted">
+        Suma unos {formatCount(tokens)} tokens a cada mensaje que sigue.
+      </p>
+    </div>
   );
 }
 

@@ -28,7 +28,7 @@ test('lo que recuerda va en otra conversación, y «Qué vio» lo enseña', asyn
   await page.getByRole('link', { name: 'Volver al chat' }).click();
   expect(await send(page, '¿Cómo instalo un editor de video?')).toContain('- Uso Linux Mint');
   await page.getByRole('button', { name: 'Qué vio el modelo' }).click();
-  await expect(page.getByRole('rowheader', { name: 'Recuerdos (1)' })).toBeVisible();
+  await expect(page.getByRole('rowheader', { name: 'Instrucciones y memoria' })).toBeVisible();
   await expect(page.getByText('- Uso Linux Mint')).toBeVisible();
 
   // Apagarla vale solo para una conversación, y se recuerda.

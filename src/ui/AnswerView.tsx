@@ -20,9 +20,11 @@ export function AnswerView({ conversationId, turn, answer, name, isLast }: Answe
   // Si llegan palabras más deprisa de lo que se pueden dibujar, escribir en el cuadro va primero.
   const text = useDeferredValue(answer.text);
   const unseen = answer.context?.omitted.filter(({ reason }) => reason === 'no-space').length ?? 0;
+  const withoutOthers = answer.context?.history.some(({ comparison }) => comparison?.others === 'no-space');
   const aboutFiles = filesNote(answer.context?.files ?? []);
   return (
-    <section
+    <div
+      role="group"
       aria-label={`Respuesta de ${name}`}
       aria-busy={answer.status === 'streaming'}
       className="space-y-3"
@@ -33,6 +35,11 @@ export function AnswerView({ conversationId, turn, answer, name, isLast }: Answe
           {unseen === 1
             ? 'Un turno anterior no cabía y el modelo no lo vio.'
             : `${unseen} turnos anteriores no cabían y el modelo no los vio.`}
+        </p>
+      )}
+      {withoutOthers && (
+        <p className="text-sm text-muted">
+          Las otras respuestas que quisiste incluir no cabían enteras, y el modelo no vio todas.
         </p>
       )}
       {aboutFiles && <p className="text-sm wrap-anywhere text-muted">{aboutFiles}</p>}
@@ -48,6 +55,6 @@ export function AnswerView({ conversationId, turn, answer, name, isLast }: Answe
         </p>
       )}
       <AnswerTools conversationId={conversationId} turn={turn} answer={answer} isLast={isLast} />
-    </section>
+    </div>
   );
 }

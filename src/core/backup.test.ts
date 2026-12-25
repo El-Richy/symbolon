@@ -29,6 +29,7 @@ const conversation: FullConversation = {
         },
       ],
       summary: null,
+      includeOthers: true,
     },
   ],
 };
@@ -78,6 +79,7 @@ test('la copia no dice a qué proveedor se preguntó', () => {
 test('una copia de la 1.0, sin precios, resumen, proyectos ni memoria, se sigue leyendo', () => {
   const text = backup((copy) => {
     Reflect.deleteProperty(copy.turns[0]!, 'summary');
+    Reflect.deleteProperty(copy.turns[0]!, 'includeOthers');
     Reflect.deleteProperty(copy.turns[0]!.answers[0]!, 'price');
     Reflect.deleteProperty(copy, 'projectId');
     Reflect.deleteProperty(copy, 'memory');
@@ -89,6 +91,7 @@ test('una copia de la 1.0, sin precios, resumen, proyectos ni memoria, se sigue 
   });
   expect(readBackup(text).conversations[0]?.turns[0]).toMatchObject({
     summary: null,
+    includeOthers: false,
     answers: [{ price: null }],
   });
 });
@@ -120,7 +123,15 @@ const context = {
   answerTokens: 2_000,
   instructions: { text: 'Sé breve.', tokens: 8 },
   memory: { texts: ['Uso Linux'], tokens: 70, left: 1 },
-  history: [{ turnId: 't0', answerId: 'a0', tokens: 20 }],
+  filesFirst: true,
+  history: [
+    {
+      turnId: 't0',
+      answerId: 'a0',
+      tokens: 20,
+      comparison: { summary: true, others: 'sent' as const, tokens: 9 },
+    },
+  ],
   omitted: [{ turnId: 't-1', reason: 'no-space' as const }],
   questionTokens: 12,
   files: [
@@ -178,13 +189,15 @@ test('un recuerdo se lee en una sola línea, y vacío no vale', () => {
   expect(() => read(' ')).toThrow('no es una copia válida');
 });
 
-test('un informe de antes de la memoria se lee sin recuerdos', () => {
+test('un informe de antes de la 1.3 se lee sin recuerdos y con los archivos al final', () => {
   const text = backup((copy) => (copy.turns[0]!.answers[0]!.context = { ...context }));
-  const old = text.replace(/"memory":\{[^}]*\},/, '');
-  expect(old).not.toContain('Uso Linux');
-  expect(readBackup(old).conversations[0]?.turns[0]?.answers[0]?.context?.memory).toEqual({
-    texts: [],
-    tokens: 0,
-    left: 0,
+  const old = text
+    .replace(/"memory":\{[^}]*\},"filesFirst":true,/, '')
+    .replace(/,"comparison":\{[^}]*\}/, '');
+  expect(old).not.toMatch(/Uso Linux|comparison|filesFirst/);
+  expect(readBackup(old).conversations[0]?.turns[0]?.answers[0]?.context).toMatchObject({
+    memory: { texts: [], tokens: 0, left: 0 },
+    filesFirst: false,
+    history: [{ turnId: 't0', comparison: null }],
   });
 });

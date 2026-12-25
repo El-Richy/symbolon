@@ -23,12 +23,14 @@ const turnWith = (...answers: Answer[]): Turn => ({
   answers,
   chosenId: answers[0]!.id,
   summary: null,
+  includeOthers: false,
 });
 const missing = (count: number, fromFiles = 0): Answer['context'] => ({
   contextSize: 1_000,
   answerTokens: 250,
   instructions: { text: '', tokens: 0 },
   memory: NO_MEMORY,
+  filesFirst: true,
   history: [],
   omitted: Array.from({ length: count }, (_, index) => ({ turnId: `${index}`, reason: 'no-space' })),
   questionTokens: 1,

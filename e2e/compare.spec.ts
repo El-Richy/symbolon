@@ -17,7 +17,7 @@ async function compare(page: Page, model: string, ...others: string[]) {
 }
 
 const reply = (page: Page, model: string) =>
-  page.getByRole('region', { name: `Respuesta de ${model}`, exact: true });
+  page.getByRole('group', { name: `Respuesta de ${model}`, exact: true });
 const done = (page: Page, model: string) => reply(page, model).getByRole('link', { name: 'rastro' });
 
 test('pregunta a tres a la vez, y si uno falla los otros siguen', async ({ page }) => {
@@ -89,6 +89,59 @@ test('el resumen avisa antes y no dice de quién es cada respuesta', async ({ pa
   const summary = page.getByRole('region', { name: 'Resumen' });
   await expect(summary.getByText('A: demo · B: demo-corto')).toBeVisible();
   await expect(summary.getByRole('link', { name: 'rastro' })).toBeInViewport();
+});
+
+test('archivos, resumen y otras respuestas van en su sitio, y «Qué vio» lo enseña igual', async ({
+  page,
+}) => {
+  await compare(page, 'demo', 'demo-piensa');
+  await page.getByRole('button', { name: 'Nuevo proyecto' }).click();
+  await page.getByLabel('Nombre').fill('Taller');
+  await page.getByRole('button', { name: 'Crear' }).click();
+  await page
+    .getByLabel('Añadir archivos')
+    .setInputFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('Kiwi come fruta') });
+  await expect(page.getByRole('button', { name: 'Quitar nota.txt' })).toBeVisible();
+  await page.getByRole('link', { name: 'Conversar en este proyecto' }).click();
+
+  await ask(page, 'Primera');
+  await page.getByRole('button', { name: 'Resumir en qué coinciden' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Resumir' }).click();
+  await expect(page.getByText('Va con tus próximos mensajes, marcado como resumen.')).toBeVisible();
+  await page.getByLabel('Incluir la otra respuesta').check();
+  await expect(page.getByText(/Suma unos \d+ tokens a cada mensaje/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Comparar modelos' }).click();
+  const requesting = page.waitForRequest('**/chat/completions');
+  await ask(page, 'Segunda');
+  const { messages } = (await requesting).postDataJSON() as { messages: { role: string; content: string }[] };
+  expect(messages.map(({ role }) => role)).toEqual(['user', 'assistant', 'user']);
+  expect(messages[0]!.content).toMatch(/^Documentos adjuntos\.[^]*Kiwi come fruta[^]*Primera$/);
+  expect(messages[2]!.content).toMatch(/sigue con la A[^]*letra="B"[^]*<resumen>[^]*Segunda$/);
+
+  // Recogido el turno, el interruptor sigue a la vista: cuesta en cada mensaje.
+  await expect(page.getByRole('button', { name: 'Ver las 2 respuestas' })).toBeVisible();
+  await expect(page.getByLabel('Incluir la otra respuesta')).toBeChecked();
+  await page.reload();
+  await page.getByRole('button', { name: 'Qué vio el modelo' }).last().click();
+  const panel = page.getByRole('region', { name: 'Qué vio el modelo' });
+  await expect(panel.locator('details > summary')).toHaveText([
+    'Documentos adjuntos',
+    'Conversación (un turno)',
+    'Tu mensaje',
+  ]);
+  const shown = await panel.locator('[data-sent]').allTextContents();
+  const joined = [shown.slice(0, 2), shown.slice(2, 3), shown.slice(3)].map((texts) => texts.join('\n\n'));
+  expect(joined).toEqual(messages.map(({ content }) => content));
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  await page.getByLabel('Incluir la otra respuesta').uncheck();
+  await expect(page.getByLabel('Incluir la otra respuesta')).toBeFocused();
+  const next = page.waitForRequest('**/chat/completions');
+  await ask(page, 'Tercera');
+  const later = (await next).postData();
+  expect(later).toContain('<resumen>');
+  expect(later).not.toContain('letra=');
 });
 
 test('en el teléfono van en pestañas, también con el teclado', async ({ page }) => {

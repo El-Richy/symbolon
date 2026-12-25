@@ -35,7 +35,9 @@ Un modelo no recuerda nada: en cada mensaje hay que volver a mandarle la convers
 3. En un proyecto, añade sus archivos, o las partes que hacen falta.
 4. Llena lo que queda con los turnos más recientes, siempre enteros. Al llegar a uno que no cabe, para: así no quedan huecos en medio.
 
-Si algún turno se queda fuera, lo dice junto a la respuesta. En **Qué vio** están el reparto, lo que se omitió y el texto enviado.
+Lo envía en este orden: instrucciones y recuerdos, archivos, conversación y tu mensaje. Los archivos van al principio del primer mensaje tuyo que entra, y no con las instrucciones, para no darles la misma autoridad. Mientras quepan enteros, el comienzo se repite igual en cada pregunta, y algunos proveedores lo cobran más barato.
+
+Si algún turno se queda fuera, lo dice junto a la respuesta. En **Qué vio** están el reparto, lo que se omitió y el texto enviado, en el orden en que se envió.
 
 Algunos modelos razonan antes de responder. Si el proveedor entrega ese texto, está en **Razonamiento**, debajo de la respuesta. Se guarda con ella, pero no se le reenvía al modelo.
 
@@ -73,9 +75,9 @@ Un solo modelo tiene sus sesgos, y no se notan hasta que otro responde distinto.
 
 - Cada respuesta va por su cuenta: se cancela o se reintenta sola, y si una falla, las otras siguen.
 - Antes de enviar ves cuántos tokens son y cuánto puede costar como mucho. Después, en **Qué vio**, el costo aproximado con el uso que informa el proveedor. El precio solo aparece si el proveedor lo publica, como OpenRouter.
-- **Seguir con esta** elige con cuál continúa la conversación. Las demás se guardan, pero los modelos ya no las leen.
+- **Seguir con esta** elige con cuál continúa la conversación. Las demás se guardan, pero los modelos no las leen, salvo que marques **Incluir las otras respuestas**. Eso suma tokens a cada mensaje que sigue: dice cuántos, y se puede quitar más adelante.
 - Cada modelo recibe lo que le cabe. Si alguno vio menos conversación, se avisa, porque la comparación no sería pareja.
-- **Resumir en qué coinciden** es opcional y cuesta otra llamada. Quien resume recibe las respuestas como A, B y C, sin saber de qué modelo es cada una. Aun así, puede equivocarse o reconocer su propio estilo.
+- **Resumir en qué coinciden** es opcional y cuesta otra llamada. Quien resume recibe las respuestas como A, B y C, sin saber de qué modelo es cada una. Aun así, puede equivocarse o reconocer su propio estilo. El resumen acompaña a tus mensajes siguientes, marcado como tal y diciendo cuál es la respuesta elegida.
 
 ## Bolo
 

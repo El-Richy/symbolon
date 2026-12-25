@@ -131,6 +131,8 @@ interface ChatState {
   retryOne: (conversationId: string, answerId: string) => void;
   /** Elige con qué respuesta sigue la conversación. Solo en el último turno. */
   choose: (conversationId: string, answerId: string) => void;
+  /** Si las respuestas no elegidas de un turno van también con las preguntas siguientes. */
+  includeOthers: (conversationId: string, turnId: string, on: boolean) => void;
   /** Pide a un modelo en qué coinciden y en qué no las respuestas del último turno. */
   summarize: (conversationId: string, active: ActiveModel) => void;
   cancel: (answerId: string) => void;
@@ -548,6 +550,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         answers,
         chosenId: answers[0]!.id,
         summary: null,
+        includeOthers: false,
       };
       ask(conversation, previous, turn, calls);
       return conversation.id;
@@ -561,7 +564,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       const calls = plan([active], last.previous, last.turn.question, conversation);
       if (!calls) return;
       const answers = calls.map(({ answer }) => answer);
-      const turn = { ...last.turn, answers, chosenId: answers[0]!.id, summary: null };
+      const turn = { ...last.turn, answers, chosenId: answers[0]!.id, summary: null, includeOthers: false };
       ask({ ...conversation, updatedAt: Date.now() }, last.previous, turn, calls);
     },
 
@@ -596,6 +599,13 @@ export const useChatStore = create<ChatState>((set, get) => {
       const last = lastTurn(conversationId);
       if (!last?.turn.answers.some(({ id, text }) => id === answerId && text)) return;
       replaceTurn(conversationId, last.position, { ...last.turn, chosenId: answerId });
+    },
+
+    includeOthers: (conversationId, turnId, includeOthers) => {
+      const turns = get().turns[conversationId] ?? [];
+      const position = turns.findIndex(({ id }) => id === turnId);
+      const turn = turns[position];
+      if (turn) replaceTurn(conversationId, position, { ...turn, includeOthers });
     },
 
     summarize: (conversationId, active) => {

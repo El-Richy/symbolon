@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { MAX_FILES_TOKENS } from './files';
-import { composeContext, messagesOf, sentTokens, type ContextInput } from './context';
+import { composeContext, messagesOf, partsOf, sentTokens, type ContextInput } from './context';
 import type { ProjectFile } from './project';
 import { estimateTokens } from './tokens';
 import type { Answer, Turn } from './turn';
@@ -24,6 +24,7 @@ const turn = (id: string, question: string, text: string): Turn => ({
   answers: [answer(`${id}-a`, text)],
   chosenId: `${id}-a`,
   summary: null,
+  includeOthers: false,
 });
 
 /** Un turno que ocupa unos `tokens` tokens. */
@@ -170,7 +171,7 @@ test('un archivo no desaparece aunque la conversación llene el sitio', () => {
   const previous = Array.from({ length: 30 }, (_, index) => filler(`t${index}`, 900));
   const { messages, report } = compose({ previous, files: [textFile('notas', 'Se llama Kiwi.')] });
   expect(report.omitted.length).toBeGreaterThan(0);
-  expect(messages.at(-1)?.content).toContain('Kiwi');
+  expect(messages[0]?.content).toContain('Kiwi');
 });
 
 test('de un archivo largo entra el fragmento que responde, marcado como parte', () => {
@@ -201,9 +202,16 @@ test('dice qué archivos no entraron y por qué', () => {
   expect(statuses({ files: [image('foto', 50_000)] })).toEqual(['no-space']);
 });
 
-test('las imágenes van con la pregunta, y solo las que entraron', () => {
-  const { messages } = compose({ files: [image('a'), image('b', 50_000)], images: true });
-  expect(messages.at(-1)?.images).toEqual(['data:image/jpeg;base64,AA==']);
+test('las imágenes van con el primer mensaje de la persona, y solo las que entraron', () => {
+  const { messages } = compose({
+    instructions: 'Sé breve.',
+    previous: [FACT],
+    files: [image('a'), image('b', 50_000)],
+    images: true,
+  });
+  expect(messages.map(({ role }) => role)).toEqual(['system', 'user', 'assistant', 'user']);
+  expect(messages[1]?.content).toBe(FACT.question);
+  expect(messages[1]?.images).toEqual(['data:image/jpeg;base64,AA==']);
   expect(compose({ files: [image('a')], images: false }).messages.at(-1)).not.toHaveProperty('images');
 });
 
@@ -224,4 +232,106 @@ test('con archivos tampoco se pasa del límite, y el informe basta para reconstr
 test('si el archivo ya se borró, al mirar una respuesta antigua lo dice', () => {
   const { report } = compose({ files: [textFile('notas', 'Se llama Kiwi.')] });
   expect(messagesOf(report, [], 'hola')[0]?.content).toContain('ya no está');
+});
+
+/** Un turno comparado: se eligió la B. */
+const compared = (change: Partial<Turn> = {}): Turn => ({
+  id: 'comparado',
+  question: '¿Capital de Australia?',
+  answers: [answer('a', 'Es Sídney.'), answer('b', 'Es Canberra.'), answer('c', 'Es Melbourne.')],
+  chosenId: 'b',
+  summary: null,
+  includeOthers: false,
+  ...change,
+});
+const summary = answer('s', 'No coinciden en la ciudad.');
+
+test('el orden es instrucciones, archivos, conversación y pregunta', () => {
+  const input = {
+    instructions: 'Sé breve.',
+    previous: [FACT, compared({ summary }), turn('t3', 'gracias', 'De nada.')],
+    files: [textFile('notas', 'Kiwi come fruta.')],
+  };
+  const { report, messages } = compose(input);
+  expect(partsOf(report, input.previous, '¿y entonces?', input.files).map(({ kind }) => kind)).toEqual([
+    'instructions',
+    'files',
+    'asked',
+    'answered',
+    'asked',
+    'answered',
+    'comparison',
+    'asked',
+    'answered',
+    'question',
+  ]);
+  // Nunca dos mensajes seguidos de la persona: algunos modelos los rechazan.
+  expect(messages.map(({ role }) => role).join()).toBe(
+    'system,user,assistant,user,assistant,user,assistant,user',
+  );
+  expect(messages[1]?.content).toMatch(/^Documentos adjuntos\.[^]*<\/archivo>\n\nMi perro se llama Kiwi$/);
+  expect(messages[5]?.content).toMatch(/<\/resumen>\n\ngracias$/);
+  expect(messages.at(-1)?.content).toBe('¿y entonces?');
+});
+
+test('con archivos enteros, lo enviado empieza igual en cada pregunta', () => {
+  const input = { files: [textFile('notas', 'Kiwi come fruta.')], instructions: 'Sé breve.' };
+  const first = compose({ ...input, question: FACT.question }).messages;
+  const second = compose({ ...input, previous: [FACT], question: 'otra cosa' }).messages;
+  expect(second.slice(0, 2)).toEqual(first);
+});
+
+test('el resumen dice cuál es la elegida, y uno a medias no va', () => {
+  const sent = (change: Partial<Turn>) => compose({ previous: [compared(change)] }).messages.at(-1)!.content;
+  expect(sent({ summary })).toMatch(/sigue con la B,[^]*<resumen>\nNo coinciden/);
+  expect(sent({ summary })).not.toContain('Sídney');
+  expect(sent({ summary, chosenId: 'c' })).toContain('sigue con la C,');
+  const half = { ...answer('d', 'Es Can'), status: 'cancelled' as const };
+  const answers = [...compared().answers.slice(0, 2), half];
+  expect(sent({ summary, answers, chosenId: 'd' })).toContain('no tiene letra');
+  for (const change of [{ status: 'cancelled' as const }, { cutShort: true }, { text: '' }]) {
+    expect(sent({ summary: { ...summary, ...change } })).toBe('¿y entonces?');
+  }
+});
+
+test('las otras respuestas van con su letra, sin decir de qué modelo son', () => {
+  const { messages } = compose({ previous: [compared({ summary, includeOthers: true })] });
+  const { content } = messages.at(-1)!;
+  expect(content).toMatch(/letra="A">\nEs Sídney[^]*letra="C">\nEs Melbourne[^]*<resumen>/);
+  expect(content).not.toMatch(/Canberra|demo/);
+});
+
+test('si no caben, se quitan las otras respuestas antes que el turno', () => {
+  const answers = [answer('a', 'xyz'.repeat(4_000)), answer('b', 'Es Canberra.')];
+  const long = compared({ answers, summary, includeOthers: true });
+  const previous = [long, filler('t2', 3_000)];
+  const { report, messages } = compose({ previous });
+  expect(report.history[0]?.comparison).toMatchObject({ summary: true, others: 'no-space' });
+  expect(report.omitted).toEqual([]);
+  expect(messages[2]?.content).toContain('<resumen>');
+  expect(messages[2]?.content).not.toContain('xyz');
+  expect(messagesOf(report, previous, '¿y entonces?')).toEqual(messages);
+  const wide = compose({ previous, contextSize: 32_000 });
+  expect(wide.report.history[0]?.comparison?.others).toBe('sent');
+});
+
+test('con comparaciones tampoco se pasa del límite', () => {
+  for (const contextSize of [1_000, 2_000, 4_000, 8_000]) {
+    const previous = Array.from({ length: 12 }, (_, index) => ({
+      ...compared({ summary, includeOthers: index % 2 === 0 }),
+      id: `c${index}`,
+    }));
+    const { messages, report } = compose({ previous, contextSize });
+    const total = messages.reduce((sum, { content }) => sum + estimateTokens(content), 0);
+    expect(sentTokens(report)).toBeGreaterThanOrEqual(total);
+    expect(sentTokens(report) + report.answerTokens).toBeLessThanOrEqual(contextSize);
+  }
+});
+
+test('una respuesta de la 1.2 sigue enseñando sus archivos donde iban, con la pregunta', () => {
+  const files = [textFile('notas', 'Come fruta.')];
+  const { report } = compose({ previous: [FACT], files });
+  const messages = messagesOf({ ...report, filesFirst: false }, [FACT], 'hola', files);
+  expect(messages[0]?.content).toBe(FACT.question);
+  expect(messages.at(-1)?.content).toMatch(/^Archivos del proyecto\.[^]*Come fruta[^]*\n\nhola$/);
 });

@@ -1,3 +1,4 @@
+import type { SentComparison } from './comparison';
 import type { ContextReport } from './context';
 import { MAX_TITLE, type Conversation } from './conversation';
 import type { Price } from './cost';
@@ -120,7 +121,14 @@ function readTurn(value: unknown): Turn {
   const chosenId = id(source.chosenId);
   if (!answers.some((answer) => answer.id === chosenId)) throw new Error('la respuesta elegida no existe');
   const summary = source.summary == null ? null : readAnswer(source.summary);
-  return settleTurn({ id: id(source.id), question: string(source.question), answers, chosenId, summary });
+  return settleTurn({
+    id: id(source.id),
+    question: string(source.question),
+    answers,
+    chosenId,
+    summary,
+    includeOthers: source.includeOthers === true,
+  });
 }
 
 const STATUSES = ['streaming', 'done', 'cancelled', 'failed'] as const;
@@ -150,9 +158,15 @@ function readContext(value: unknown): ContextReport {
     answerTokens: count(source.answerTokens),
     instructions: { text: string(instructions.text), tokens: count(instructions.tokens) },
     memory: source.memory == null ? NO_MEMORY : readSentMemory(source.memory),
+    filesFirst: source.filesFirst === true,
     history: list(source.history).map((value) => {
       const item = record(value);
-      return { turnId: id(item.turnId), answerId: id(item.answerId), tokens: count(item.tokens) };
+      return {
+        turnId: id(item.turnId),
+        answerId: id(item.answerId),
+        tokens: count(item.tokens),
+        comparison: item.comparison == null ? null : readSentComparison(item.comparison),
+      };
     }),
     omitted: list(source.omitted).map((value) => {
       const item = record(value);
@@ -166,6 +180,15 @@ function readContext(value: unknown): ContextReport {
 function readSentMemory(value: unknown): SentMemory {
   const source = record(value);
   return { texts: list(source.texts).map(string), tokens: count(source.tokens), left: count(source.left) };
+}
+
+function readSentComparison(value: unknown): SentComparison {
+  const source = record(value);
+  return {
+    summary: source.summary === true,
+    others: oneOf(['sent', 'no-space', 'none'] as const, source.others),
+    tokens: count(source.tokens),
+  };
 }
 
 const FILE_STATUSES = ['whole', 'partial', 'unrelated', 'no-space', 'no-images'] as const;

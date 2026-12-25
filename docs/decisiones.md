@@ -42,10 +42,13 @@ Para cada decisión: qué opciones había, cuál elegí, por qué, y qué cambia
 - **Si un modelo vio menos que otro, se avisa.** _Por qué:_ pendiente.
 - **El costo se enseña antes de enviar, y solo si el precio se conoce.** _Por qué:_ pendiente.
 - **El resumen es opcional y no dice de qué modelo es cada respuesta.** _Por qué:_ pendiente.
+- **Si hay resumen, acompaña siempre a los mensajes siguientes.** _Por qué:_ pendiente.
+- **Las otras respuestas solo se envían si se pide.** _Por qué:_ pendiente.
 
 ## Etapa 6. Proyectos y archivos
 
 - **Los archivos son del proyecto y van con cada pregunta.** _Por qué:_ pendiente.
+- **Los archivos van delante de la conversación, no pegados a la última pregunta.** _Por qué:_ pendiente.
 - **De un documento largo entran solo los fragmentos que comparten palabras con la pregunta.** _Por qué:_ pendiente.
 - **Los archivos tienen un tope de tokens aunque quepan más.** _Por qué:_ pendiente.
 - **Si un archivo no se leyó entero, se dice junto a la respuesta.** _Por qué:_ pendiente.

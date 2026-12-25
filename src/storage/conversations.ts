@@ -6,7 +6,7 @@ import { openSymbolonDb, type SavedTurn } from './db';
 export const turnsOf = (conversationId: string) => IDBKeyRange.bound([conversationId], [conversationId, []]);
 
 /** A lo guardado con una versión anterior le faltan campos. */
-export function toTurn({ id, question, answers, chosenId, summary }: SavedTurn): Turn {
+export function toTurn({ id, question, answers, chosenId, summary, includeOthers }: SavedTurn): Turn {
   return settleTurn({
     id,
     question,
@@ -18,10 +18,13 @@ export function toTurn({ id, question, answers, chosenId, summary }: SavedTurn):
         ...answer.context,
         memory: answer.context.memory ?? NO_MEMORY,
         files: answer.context.files ?? [],
+        filesFirst: answer.context.filesFirst ?? false,
+        history: answer.context.history.map((sent) => ({ ...sent, comparison: sent.comparison ?? null })),
       },
     })),
     chosenId,
     summary: summary ?? null,
+    includeOthers: includeOthers ?? false,
   });
 }
 

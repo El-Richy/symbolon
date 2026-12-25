@@ -24,6 +24,7 @@ const turn = (question: string): Turn => ({
   answers: [],
   chosenId: '',
   summary: null,
+  includeOthers: false,
 });
 const project = (updatedAt: number): Project => ({
   id: 'p1',

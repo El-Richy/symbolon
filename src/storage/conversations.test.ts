@@ -18,6 +18,7 @@ const turn = (question: string, status: 'streaming' | 'done' = 'done'): Turn => 
   question,
   chosenId: 'a',
   summary: null,
+  includeOthers: false,
   answers: [
     {
       id: 'a',

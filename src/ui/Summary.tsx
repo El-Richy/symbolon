@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { availableModels, composeSummary, useChatStore } from '../chat/store';
-import { labelledAnswers } from '../core/comparison';
+import { labelledAnswers, usableSummary } from '../core/comparison';
 import { sentTokens } from '../core/context';
 import { costOf, estimateCost, formatCost } from '../core/cost';
 import { formatCount } from '../core/format';
@@ -128,6 +128,13 @@ export function SummaryView({ turn, names, summary, isLast, children }: SummaryP
           Lo hizo {shortModelName(summary.model)}, y también puede equivocarse.
           {usage && price && ` Costo aproximado: ${formatCost(costOf(price, usage.input, usage.output))}.`}
         </p>
+        {summary.status !== 'streaming' && (
+          <p className="text-muted">
+            {usableSummary(turn)
+              ? 'Va con tus próximos mensajes, marcado como resumen.'
+              : 'No irá con tus próximos mensajes: no está completo.'}
+          </p>
+        )}
         {children}
       </section>
       <p role="status" className="sr-only">

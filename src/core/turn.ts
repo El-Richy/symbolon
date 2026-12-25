@@ -38,8 +38,10 @@ export interface Turn {
   answers: Answer[];
   /** La respuesta que continúa la conversación. */
   chosenId: string;
-  /** En qué coinciden y en qué no, si la persona lo pidió. No entra en la conversación. */
+  /** En qué coinciden y en qué no, si la persona lo pidió. Acompaña a las preguntas siguientes. */
   summary: Answer | null;
+  /** Si las respuestas no elegidas también acompañan a las preguntas siguientes. */
+  includeOthers: boolean;
 }
 
 /** En qué va una respuesta. Mientras llega, distingue esperar, razonar y escribir. */

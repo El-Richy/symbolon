@@ -1,7 +1,8 @@
+import { describeComparison, otherAnswers, usableSummary, type SentComparison } from './comparison';
 import { describeFiles, imagesOf, NO_FILES, pickFiles, type SentFile } from './files';
 import { describeMemory, NO_MEMORIES, NO_MEMORY, pickMemories, type Memory, type SentMemory } from './memory';
 import type { ProjectFile } from './project';
-import { messageTokens } from './tokens';
+import { estimateTokens, messageTokens } from './tokens';
 import { chosenAnswer, type Turn } from './turn';
 
 export interface ChatMessage {
@@ -27,13 +28,24 @@ export interface ContextReport {
   answerTokens: number;
   instructions: { text: string; tokens: number };
   memory: SentMemory;
+  /** Los archivos van delante de la conversación. Hasta la 1.2 iban con la última pregunta. */
+  filesFirst: boolean;
   /** Turnos anteriores que entraron, con la respuesta que se usó. */
-  history: { turnId: string; answerId: string; tokens: number }[];
+  history: SentTurn[];
   /** Turnos anteriores que quedaron fuera. */
   omitted: { turnId: string; reason: 'no-space' | 'no-answer' }[];
   questionTokens: number;
   /** Qué parte de cada archivo del proyecto entró. */
   files: SentFile[];
+}
+
+export interface SentTurn {
+  turnId: string;
+  answerId: string;
+  /** Todo lo del turno, también lo que venga de comparar. */
+  tokens: number;
+  /** Lo que acompañó a la respuesta elegida, o `null` si no había nada. */
+  comparison: SentComparison | null;
 }
 
 export type Composed =
@@ -91,6 +103,7 @@ export function composeContext({
     answerTokens,
     instructions: { text, tokens: instructionsTokens },
     memory,
+    filesFirst: true,
     ...pickHistory(previous, room - filesTokens),
     questionTokens,
     files: sentFiles,
@@ -123,32 +136,49 @@ export function pickMemory(
   return pickMemories(memories, { room, question, previousQuestion: previous.at(-1)?.question });
 }
 
+type TurnVariant = Pick<SentTurn, 'tokens' | 'comparison'>;
+
 /**
  * Lo que ocupa cada turno, ya contado: al comparar se calcula el costo mientras se escribe, y
  * contar otra vez una conversación larga lo frenaría. Un turno nunca se modifica, se reemplaza
  * por otro, así que la cuenta sigue valiendo.
  */
-const counted = new WeakMap<Turn, number>();
+const counted = new WeakMap<Turn, TurnVariant[]>();
 
-function turnTokens(turn: Turn, answer: string): number {
+/** Las formas de enviar un turno, de más completa a menos. Sin respuesta, ninguna. */
+function variantsOf(turn: Turn): TurnVariant[] {
   const known = counted.get(turn);
-  if (known !== undefined) return known;
-  const tokens = messageTokens(turn.question) + messageTokens(answer);
-  counted.set(turn, tokens);
-  return tokens;
+  if (known) return known;
+  const text = chosenAnswer(turn)?.text;
+  const variants: TurnVariant[] = [];
+  if (text) {
+    const plain = messageTokens(turn.question) + messageTokens(text);
+    const summary = usableSummary(turn) !== null;
+    const add = (others: SentComparison['others']) => {
+      const tokens = estimateTokens(describeComparison(turn, { summary, others }));
+      const comparison = summary || others !== 'none' ? { summary, others, tokens } : null;
+      variants.push({ tokens: plain + tokens, comparison });
+    };
+    if (turn.includeOthers && otherAnswers(turn).length > 0) {
+      add('sent');
+      add('no-space');
+    } else {
+      add('none');
+    }
+  }
+  counted.set(turn, variants);
+  return variants;
 }
 
 /** Lo que ocuparía el historial entero. */
 function historyTokens(previous: Turn[]): number {
-  return previous.reduce((sum, turn) => {
-    const text = chosenAnswer(turn)?.text;
-    return text ? sum + turnTokens(turn, text) : sum;
-  }, 0);
+  return previous.reduce((sum, turn) => sum + (variantsOf(turn)[0]?.tokens ?? 0), 0);
 }
 
 /**
  * Elige los turnos más recientes que caben. Siempre enteros, porque media respuesta
- * confunde; y seguidos, porque saltarse uno de en medio dejaría un hueco que nadie nota.
+ * confunde; y seguidos, porque saltarse uno de en medio dejaría un hueco que nadie nota. Antes de
+ * dejar fuera un turno se le quitan las respuestas que no se eligieron.
  */
 function pickHistory(previous: Turn[], budget: number): Pick<ContextReport, 'history' | 'omitted'> {
   const history: ContextReport['history'] = [];
@@ -156,50 +186,83 @@ function pickHistory(previous: Turn[], budget: number): Pick<ContextReport, 'his
   let left = budget;
   let full = false;
   for (const turn of previous.toReversed()) {
-    const answer = chosenAnswer(turn);
     // Sin respuesta no entra: algunos proveedores rechazan dos mensajes seguidos de la persona.
-    if (!answer?.text) {
+    if (!chosenAnswer(turn)?.text) {
       omitted.unshift({ turnId: turn.id, reason: 'no-answer' });
       continue;
     }
-    const tokens: number = full ? 0 : turnTokens(turn, answer.text);
-    full ||= tokens > left;
-    if (full) {
+    // Lleno, ya no se cuenta: en una conversación larga se notaría al enviar.
+    const fitting = full ? undefined : variantsOf(turn).find(({ tokens }) => tokens <= left);
+    if (!fitting) {
+      full = true;
       omitted.unshift({ turnId: turn.id, reason: 'no-space' });
       continue;
     }
-    left -= tokens;
-    history.unshift({ turnId: turn.id, answerId: answer.id, tokens });
+    left -= fitting.tokens;
+    history.unshift({ turnId: turn.id, answerId: turn.chosenId, ...fitting });
   }
   return { history, omitted };
 }
 
+/** Un trozo de lo enviado. */
+export interface Part {
+  kind: 'instructions' | 'files' | 'asked' | 'answered' | 'comparison' | 'question';
+  text: string;
+  images?: string[];
+}
+
 /**
- * Los mensajes que describe un informe. Se usa para enviarlos y también para enseñarlos
- * después, así que el panel no puede mostrar algo distinto de lo que se mandó.
+ * Lo que describe un informe, en el orden en que se envió. De aquí salen los mensajes y también lo
+ * que se enseña después, así que el panel no puede mostrar algo distinto de lo que se mandó.
  */
-export function messagesOf(
+export function partsOf(
   report: ContextReport,
   previous: Turn[],
   question: string,
   files: ProjectFile[] = NO_FILES,
-): ChatMessage[] {
-  const messages: ChatMessage[] = [];
-  const system = [report.instructions.text, describeMemory(report.memory)].filter(Boolean).join('\n\n');
-  if (system) messages.push({ role: 'system', content: system });
-  for (const { turnId, answerId } of report.history) {
+): Part[] {
+  const images = imagesOf(report.files, files);
+  const filesPart: Part = {
+    kind: 'files',
+    text: describeFiles(report.files, files, report.filesFirst),
+    ...(images.length > 0 && { images }),
+  };
+  const conversation = report.history.flatMap(({ turnId, answerId, comparison }): Part[] => {
     const turn = previous.find(({ id }) => id === turnId);
     const answer = turn?.answers.find(({ id }) => id === answerId);
-    if (!turn || !answer) continue;
-    messages.push({ role: 'user', content: turn.question }, { role: 'assistant', content: answer.text });
-  }
-  // Los archivos van con la pregunta: un mensaje de instrucciones no admite imágenes.
-  const images = imagesOf(report.files, files);
-  messages.push({
-    role: 'user',
-    content: describeFiles(report.files, files) + question,
-    ...(images.length > 0 && { images }),
+    if (!turn || !answer) return [];
+    return [
+      { kind: 'asked', text: turn.question },
+      { kind: 'answered', text: answer.text },
+      { kind: 'comparison', text: comparison ? describeComparison(turn, comparison) : '' },
+    ];
   });
+  const system = [report.instructions.text, describeMemory(report.memory)].filter(Boolean).join('\n\n');
+  const parts: Part[] = [
+    { kind: 'instructions', text: system },
+    ...(report.filesFirst ? [filesPart, ...conversation] : [...conversation, filesPart]),
+    { kind: 'question', text: question },
+  ];
+  return parts.filter(({ text, images }) => text || images);
+}
+
+/**
+ * Los mensajes que forman esas partes. Lo seguido de la persona va junto, porque algunos modelos
+ * rechazan dos mensajes seguidos suyos. Los archivos van con ella y no con las instrucciones, para
+ * no darles la misma autoridad y porque ahí no siempre se admiten imágenes.
+ */
+export function messagesOf(...input: Parameters<typeof partsOf>): ChatMessage[] {
+  const messages: ChatMessage[] = [];
+  for (const { kind, text, images } of partsOf(...input)) {
+    const role = kind === 'instructions' ? 'system' : kind === 'answered' ? 'assistant' : 'user';
+    const last = messages.at(-1);
+    if (last?.role === 'user' && role === 'user') {
+      last.content = [last.content, text].filter(Boolean).join('\n\n');
+      if (images) last.images = images;
+    } else {
+      messages.push({ role, content: text, ...(images && { images }) });
+    }
+  }
   return messages;
 }
 

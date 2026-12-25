@@ -69,7 +69,11 @@ test('lee PDF, Word, texto e imágenes, y va con cada pregunta lo que hace falta
   await panels.last().click();
   await expect(page.getByText(/manual.md: un trozo, el \d+ %/)).toBeVisible();
   await expect(page.getByText('horario.pdf: nada: no comparte palabras')).toBeVisible();
-  await expect(page.getByRole('img', { name: 'Imagen enviada' })).toBeVisible();
+  // Lo largo empieza cerrado, para no tapar lo demás.
+  const image = page.getByRole('img', { name: 'Imagen enviada' });
+  await expect(image).toBeHidden();
+  await page.locator('summary', { hasText: 'Documentos adjuntos' }).click();
+  await expect(image).toBeVisible();
 });
 
 test('explica por qué no se pudo leer un archivo, y añade los demás', async ({ page }) => {
