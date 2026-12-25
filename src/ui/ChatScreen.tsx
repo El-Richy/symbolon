@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { availableModels, materialFor, modelsToAsk, planCalls, useChatStore } from '../chat/store';
 import { estimateCost, formatCost, type PlannedCall } from '../core/cost';
 import { formatCount } from '../core/format';
+import { memoriesFor } from '../core/memory';
 import { shortModelName } from '../core/model-name';
 import { chosenAnswer, isBusy, phaseOf, requestsOf, type Phase, type Turn } from '../core/turn';
 import { useAppearance } from './appearance';
@@ -10,7 +11,7 @@ import { Stage } from './bolo/Stage';
 import { Coin } from './Coin';
 import { Composer } from './Composer';
 import { ConnectionLink } from './ConnectionLink';
-import { CompareIcon, MenuIcon, NewIcon, ProjectIcon } from './icons';
+import { CompareIcon, MemoryIcon, MenuIcon, NewIcon, ProjectIcon } from './icons';
 import { NotFound } from './NotFound';
 import { TurnView } from './TurnView';
 import { useReturn } from './useReturn';
@@ -41,9 +42,13 @@ export function ChatScreen() {
   const projects = useChatStore((state) => state.projects);
   const project = projects.find((one) => one.id === projectId);
   const files = useChatStore((state) => state.files);
+  const memories = useChatStore((state) => state.memories);
+  const memoryOn = useChatStore((state) => state.memoryOn);
+  /** La conversación que se va a empezar sin memoria. Se identifica como su borrador. */
+  const [withoutMemory, setWithoutMemory] = useState<string | null>(null);
   const saved = useChatStore((state) => (id === null ? NO_TURNS : state.turns[id]));
   const mascot = useAppearance((state) => state.mascot);
-  const { open, openProject, send, cancel, setComparison } = useChatStore.getState();
+  const { open, openProject, send, cancel, setComparison, setMemoryFor } = useChatStore.getState();
 
   const loaded = saved !== undefined;
   const exists = id === null ? projectId === null || project !== undefined : title !== undefined;
@@ -86,9 +91,11 @@ export function ChatScreen() {
     return () => observer.disconnect();
   }, [exists, connected]);
 
+  const draftKey = id ?? project?.id ?? 'new';
+  const memory = conversation?.memory ?? withoutMemory !== draftKey;
   const material = useMemo(
-    () => materialFor({ instructions, projects, files }, projectId),
-    [instructions, projects, files, projectId],
+    () => materialFor({ instructions, projects, files, memories, memoryOn }, { projectId, memory }),
+    [instructions, projects, files, memories, memoryOn, projectId, memory],
   );
   const busy = !loaded || !material || isBusy(turns);
   const models = useMemo(() => modelsToAsk({ connections, comparison }), [connections, comparison]);
@@ -102,8 +109,11 @@ export function ChatScreen() {
   if (!connected) return <Navigate to="/conexion" replace />;
 
   const handleSend = (question: string) => {
-    const conversationId = send(id, question, projectId);
-    if (conversationId !== null && id === null) void navigate(`/c/${conversationId}`);
+    const conversationId = send(id, question, { projectId, memory });
+    if (conversationId !== null && id === null) {
+      setWithoutMemory(null); // La siguiente empieza otra vez con memoria.
+      void navigate(`/c/${conversationId}`);
+    }
     return conversationId !== null;
   };
 
@@ -118,7 +128,6 @@ export function ChatScreen() {
   const comparing = models.length > 1;
   const fileCount = material?.files.length ?? 0;
   const newPath = project ? `/p/${project.id}/nueva` : '/';
-  const draftKey = id ?? project?.id ?? 'new';
   const canCompare = availableModels({ connections, comparison }).length > 1;
 
   return (
@@ -144,6 +153,21 @@ export function ChatScreen() {
           <span className="truncate">{shortModelName(model)}</span>
           {comparing && <span className="shrink-0 whitespace-pre"> + {models.length - 1}</span>}
         </ConnectionLink>
+        {memoryOn && memoriesFor(memories, projectId).length > 0 && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Usar la memoria en esta conversación"
+            aria-pressed={memory}
+            title={memory ? 'Usa la memoria. Apagarla aquí' : 'No usa la memoria. Encenderla aquí'}
+            onClick={() => {
+              if (id !== null) setMemoryFor(id, !memory);
+              else setWithoutMemory(memory ? draftKey : null);
+            }}
+          >
+            <MemoryIcon off={!memory} />
+          </button>
+        )}
         <Link to={newPath} className="icon-button md:hidden" aria-label="Nueva conversación">
           <NewIcon />
         </Link>

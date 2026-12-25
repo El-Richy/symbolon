@@ -75,7 +75,7 @@ export function pickFiles(files: ProjectFile[], input: PickInput): SentFile[] {
 function pickPassages(files: ProjectFile[], room: number, { question, previousQuestion }: PickInput) {
   const related = searchPassages(files, question, previousQuestion);
   const candidates = related.length > 0 ? related : openingPassages(files);
-  const chosen = new Map<ProjectFile, { passages: Passage[]; tokens: number }>();
+  const chosen = new Map<ProjectFile, { passages: Passage<ProjectFile>[]; tokens: number }>();
   let left = room;
   for (const passage of candidates) {
     const { file, range } = passage;

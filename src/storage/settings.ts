@@ -9,6 +9,15 @@ export async function saveInstructions(text: string): Promise<void> {
   await (await openSymbolonDb()).put('settings', text, 'instructions');
 }
 
+/** Está encendida mientras no se apague: sin recuerdos no envía nada. */
+export async function loadMemoryOn(): Promise<boolean> {
+  return (await (await openSymbolonDb()).get('settings', 'memory')) !== false;
+}
+
+export async function saveMemoryOn(on: boolean): Promise<void> {
+  await (await openSymbolonDb()).put('settings', on, 'memory');
+}
+
 export const NO_COMPARISON: Comparison = { on: false, models: [] };
 
 export async function loadComparison(): Promise<Comparison> {

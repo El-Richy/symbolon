@@ -1,11 +1,13 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, expect, test } from 'vitest';
 import type { Conversation } from '../core/conversation';
+import type { Memory } from '../core/memory';
 import type { Project, ProjectFile } from '../core/project';
 import type { Turn } from '../core/turn';
 import { exportEverything, importEverything } from './backup';
 import { clearEverything } from './clear';
 import { addTurn, listConversations, loadTurns } from './conversations';
+import { listMemories, saveMemory } from './memories';
 import { addFile, deleteProject, listProjects, loadFiles } from './projects';
 
 const conversation = (updatedAt: number, projectId: string | null = null): Conversation => ({
@@ -14,6 +16,7 @@ const conversation = (updatedAt: number, projectId: string | null = null): Conve
   createdAt: 1,
   updatedAt,
   projectId,
+  memory: true,
 });
 const turn = (question: string): Turn => ({
   id: question,
@@ -39,14 +42,27 @@ const file = (id: string): ProjectFile => ({
   addedAt: 1,
 });
 
+const memory = (id: string, text: string, projectId: string | null = null, updatedAt = 1): Memory => ({
+  id,
+  text,
+  projectId,
+  createdAt: 1,
+  updatedAt,
+});
+
 beforeEach(clearEverything);
 
-test('una copia se restaura en un navegador vacío, con proyectos y archivos', async () => {
+test('una copia se restaura en un navegador vacío, con proyectos, archivos y recuerdos', async () => {
   await addFile(project(1), file('f1'));
+  await saveMemory(memory('m1', 'Aquí usamos Postgres', 'p1'));
   await addTurn(conversation(1, 'p1'), 0, turn('hola'));
   const copy = await exportEverything();
   await clearEverything();
-  expect(await importEverything(copy)).toEqual({ conversations: ['c1'], projects: ['p1'] });
+  expect(await importEverything(copy)).toEqual({
+    conversations: ['c1'],
+    projects: ['p1'],
+    memories: ['m1'],
+  });
   expect(await exportEverything()).toEqual(copy);
   expect(await loadFiles('p1')).toEqual([file('f1')]);
 });
@@ -57,20 +73,40 @@ test('una copia vieja no pisa lo más reciente', async () => {
   const old = await exportEverything();
   await addTurn(conversation(9), 1, turn('nueva'));
   await addFile(project(9), file('f2'));
-  expect(await importEverything(old)).toEqual({ conversations: [], projects: [] });
+  expect(await importEverything(old)).toEqual({ conversations: [], projects: [], memories: [] });
   expect((await loadTurns('c1')).map(({ question }) => question)).toEqual(['hola', 'nueva']);
   expect((await loadFiles('p1')).map(({ id }) => id)).toEqual(['f1', 'f2']);
 });
 
 test('una conversación de un proyecto que no viene en la copia queda suelta', async () => {
-  await importEverything({ conversations: [{ ...conversation(1, 'perdido'), turns: [] }], projects: [] });
+  await importEverything({
+    conversations: [{ ...conversation(1, 'perdido'), turns: [] }],
+    projects: [],
+    memories: [],
+  });
   expect((await listConversations())[0]?.projectId).toBeNull();
 });
 
-test('borrar un proyecto quita sus archivos y deja sus conversaciones', async () => {
+test('al importar recuerdos gana el más reciente, sin repetir ni sacar los de un proyecto', async () => {
+  await saveMemory(memory('m1', 'Uso Mac', null, 5));
+  await saveMemory(memory('m2', 'Hablo español'));
+  const incoming = [
+    memory('m1', 'Uso Linux', null, 1),
+    memory('m2', 'Hablo español y francés', null, 2),
+    memory('m3', 'uso mac.'),
+    memory('m4', 'Aquí usamos Postgres', 'perdido'),
+  ];
+  await importEverything({ conversations: [], projects: [], memories: incoming });
+  expect((await listMemories()).map(({ text }) => text)).toEqual(['Uso Mac', 'Hablo español y francés']);
+});
+
+test('borrar un proyecto quita sus archivos y sus recuerdos, y deja sus conversaciones', async () => {
   await addFile(project(1), file('f1'));
   await addTurn(conversation(1, 'p1'), 0, turn('hola'));
+  await saveMemory(memory('m1', 'Uso Linux'));
+  await saveMemory(memory('m2', 'Aquí usamos Postgres', 'p1'));
   await deleteProject('p1');
+  expect((await listMemories()).map(({ id }) => id)).toEqual(['m1']);
   expect(await listProjects()).toEqual([]);
   expect(await loadFiles('p1')).toEqual([]);
   expect(await listConversations()).toMatchObject([{ id: 'c1', projectId: null }]);

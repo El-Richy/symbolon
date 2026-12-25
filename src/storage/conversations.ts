@@ -1,4 +1,5 @@
 import { byRecent, type Conversation } from '../core/conversation';
+import { NO_MEMORY } from '../core/memory';
 import { settleTurn, type Turn } from '../core/turn';
 import { openSymbolonDb, type SavedTurn } from './db';
 
@@ -13,7 +14,11 @@ export function toTurn({ id, question, answers, chosenId, summary }: SavedTurn):
       ...answer,
       baseUrl: answer.baseUrl ?? null,
       price: answer.price ?? null,
-      context: answer.context && { ...answer.context, files: answer.context.files ?? [] },
+      context: answer.context && {
+        ...answer.context,
+        memory: answer.context.memory ?? NO_MEMORY,
+        files: answer.context.files ?? [],
+      },
     })),
     chosenId,
     summary: summary ?? null,
@@ -21,7 +26,7 @@ export function toTurn({ id, question, answers, chosenId, summary }: SavedTurn):
 }
 
 export function toConversation(saved: Conversation): Conversation {
-  return { ...saved, projectId: saved.projectId ?? null };
+  return { ...saved, projectId: saved.projectId ?? null, memory: saved.memory ?? true };
 }
 
 export async function listConversations(): Promise<Conversation[]> {
@@ -52,10 +57,10 @@ export async function updateTurn(conversationId: string, position: number, turn:
   await tx.done;
 }
 
-/** Cambia el título o el proyecto. */
+/** Cambia el título, el proyecto o si usa la memoria. */
 export async function editConversation(
   id: string,
-  change: Partial<Pick<Conversation, 'title' | 'projectId'>>,
+  change: Partial<Pick<Conversation, 'title' | 'projectId' | 'memory'>>,
 ): Promise<void> {
   const tx = (await openSymbolonDb()).transaction('conversations', 'readwrite');
   const saved = await tx.store.get(id);

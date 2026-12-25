@@ -59,8 +59,8 @@ function ProjectSettings({ project }: { project: Project }) {
           onClose={() => setConfirming(false)}
         >
           <p>
-            Se borran sus instrucciones y sus archivos, y no se puede deshacer. Las conversaciones se quedan,
-            fuera del proyecto.
+            Se borran sus instrucciones, sus archivos y sus recuerdos, y no se puede deshacer. Las
+            conversaciones se quedan, fuera del proyecto.
           </p>
         </Dialog>
       )}

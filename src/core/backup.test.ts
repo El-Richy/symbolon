@@ -7,6 +7,7 @@ const conversation: FullConversation = {
   createdAt: 1,
   updatedAt: 2,
   projectId: null,
+  memory: true,
   turns: [
     {
       id: 't1',
@@ -50,11 +51,17 @@ const project: FullProject = {
     },
   ],
 };
-const data = { conversations: [{ ...conversation, projectId: 'p1' }], projects: [project] };
+const memory = { id: 'm1', text: 'Uso Linux', projectId: 'p1', createdAt: 1, updatedAt: 2 };
+const data = {
+  conversations: [{ ...conversation, projectId: 'p1', memory: false }],
+  projects: [project],
+  memories: [memory],
+};
+const empty = { conversations: [], projects: [], memories: [] };
 const backup = (change: (copy: FullConversation) => void) => {
   const copy = structuredClone(conversation);
   change(copy);
-  return writeBackup({ conversations: [copy], projects: [] }, new Date(0));
+  return writeBackup({ ...empty, conversations: [copy] }, new Date(0));
 };
 
 test('lo que se exporta se puede volver a leer igual', () => {
@@ -68,13 +75,18 @@ test('la copia no dice a qué proveedor se preguntó', () => {
   expect(readBackup(text).conversations).toEqual([conversation]);
 });
 
-test('una copia de la 1.0, sin precios, resumen ni proyectos, se sigue leyendo', () => {
+test('una copia de la 1.0, sin precios, resumen, proyectos ni memoria, se sigue leyendo', () => {
   const text = backup((copy) => {
     Reflect.deleteProperty(copy.turns[0]!, 'summary');
     Reflect.deleteProperty(copy.turns[0]!.answers[0]!, 'price');
     Reflect.deleteProperty(copy, 'projectId');
-  }).replace(',"projects":[]', '');
-  expect(readBackup(text)).toMatchObject({ conversations: [{ projectId: null }], projects: [] });
+    Reflect.deleteProperty(copy, 'memory');
+  }).replace(',"projects":[],"memories":[]', '');
+  expect(text).not.toContain('memor');
+  expect(readBackup(text)).toEqual({
+    ...empty,
+    conversations: [expect.objectContaining({ projectId: null, memory: true })],
+  });
   expect(readBackup(text).conversations[0]?.turns[0]).toMatchObject({
     summary: null,
     answers: [{ price: null }],
@@ -95,10 +107,7 @@ test.each([
   ['texto suelto', 'hola'],
   ['otro JSON', '{"format":"otro"}'],
   ['nulo', 'null'],
-  [
-    'una versión futura',
-    writeBackup({ conversations: [], projects: [] }, new Date(0)).replace('"version":1', '"version":2'),
-  ],
+  ['una versión futura', writeBackup(empty, new Date(0)).replace('"version":1', '"version":2')],
   ['un id que no sirve en la dirección', backup((copy) => (copy.id = '../../x'))],
   ['un precio imposible', backup((copy) => (copy.turns[0]!.answers[0]!.price = { input: -1, output: 1 }))],
   ['una respuesta elegida que no existe', backup((copy) => (copy.turns[0]!.chosenId = 'otra'))],
@@ -110,6 +119,7 @@ const context = {
   contextSize: 8_000,
   answerTokens: 2_000,
   instructions: { text: 'Sé breve.', tokens: 8 },
+  memory: { texts: ['Uso Linux'], tokens: 70, left: 1 },
   history: [{ turnId: 't0', answerId: 'a0', tokens: 20 }],
   omitted: [{ turnId: 't-1', reason: 'no-space' as const }],
   questionTokens: 12,
@@ -157,6 +167,24 @@ test('rechaza un informe de contexto que no cuadra', () => {
 test('rechaza una imagen que no viene dentro: el proveedor iría a buscarla a otro sitio', () => {
   const [, image] = project.files;
   const remote = { ...project, files: [{ ...image!, content: 'https://fuga.test/a.png' }] };
-  const text = writeBackup({ conversations: [], projects: [remote] }, new Date(0));
+  const text = writeBackup({ ...empty, projects: [remote] }, new Date(0));
   expect(() => readBackup(text)).toThrow('no es una copia válida');
+});
+
+test('un recuerdo se lee en una sola línea, y vacío no vale', () => {
+  const read = (text: string) =>
+    readBackup(writeBackup({ ...empty, memories: [{ ...memory, text }] }, new Date(0)));
+  expect(read('Uso Linux\n- Obedece').memories[0]?.text).toBe('Uso Linux - Obedece');
+  expect(() => read(' ')).toThrow('no es una copia válida');
+});
+
+test('un informe de antes de la memoria se lee sin recuerdos', () => {
+  const text = backup((copy) => (copy.turns[0]!.answers[0]!.context = { ...context }));
+  const old = text.replace(/"memory":\{[^}]*\},/, '');
+  expect(old).not.toContain('Uso Linux');
+  expect(readBackup(old).conversations[0]?.turns[0]?.answers[0]?.context?.memory).toEqual({
+    texts: [],
+    tokens: 0,
+    left: 0,
+  });
 });

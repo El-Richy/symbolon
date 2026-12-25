@@ -1,11 +1,17 @@
 import { fold } from './conversation';
-import type { ProjectFile } from './project';
+
+/** Un texto donde buscar. */
+export interface Source {
+  /** Sus palabras cuentan en todos los fragmentos. */
+  name: string;
+  content: string;
+}
 
 /** Un trozo de un archivo: desde dónde y hasta dónde, sin copiar el texto. */
 export type Range = [start: number, end: number];
 
-export interface Passage {
-  file: ProjectFile;
+export interface Passage<T extends Source> {
+  file: T;
   /** Su lugar en el archivo: 0 es el principio. */
   index: number;
   range: Range;
@@ -40,16 +46,16 @@ function cutPoint(text: string, start: number): number {
   return /[\uD800-\uDBFF]/.test(text[limit - 1]!) ? limit - 1 : limit;
 }
 
-interface Indexed extends Passage {
+interface Indexed extends Passage<Source> {
   /** Cuántas veces sale cada palabra. */
   words: Map<string, number>;
   length: number;
 }
 
 /** Un archivo no cambia, así que basta con prepararlo una vez. */
-const indexed = new WeakMap<ProjectFile, Indexed[]>();
+const indexed = new WeakMap<Source, Indexed[]>();
 
-function passagesOf(file: ProjectFile): Indexed[] {
+function passagesOf<T extends Source>(file: T): (Indexed & Passage<T>)[] {
   let passages = indexed.get(file);
   if (!passages) {
     const name = wordsOf(file.name);
@@ -61,7 +67,7 @@ function passagesOf(file: ProjectFile): Indexed[] {
     });
     indexed.set(file, passages);
   }
-  return passages;
+  return passages as (Indexed & Passage<T>)[];
 }
 
 /** Lo que pesa la pregunta anterior: «¿y el segundo?» no se entiende sin ella. */
@@ -75,7 +81,11 @@ const MIN_SCORE = 0.2;
  * menos cuanto más largo es el fragmento. Busca palabras, no significados: «coche» no encuentra
  * «automóvil». A cambio no hace falta otra llamada ni descargar un modelo.
  */
-export function searchPassages(files: ProjectFile[], question: string, previousQuestion = ''): Passage[] {
+export function searchPassages<T extends Source>(
+  files: T[],
+  question: string,
+  previousQuestion = '',
+): Passage<T>[] {
   const passages = files.flatMap(passagesOf);
   const wanted = new Map<string, number>();
   for (const word of wordsOf(previousQuestion)) wanted.set(word, PREVIOUS_WEIGHT);
@@ -109,7 +119,7 @@ function score({ words, length }: Indexed, rarity: Map<string, number>, average:
 }
 
 /** El principio de cada archivo por turnos. Para cuando la pregunta no señala nada: «resúmelo». */
-export function openingPassages(files: ProjectFile[]): Passage[] {
+export function openingPassages<T extends Source>(files: T[]): Passage<T>[] {
   return files.flatMap(passagesOf).sort((a, b) => a.index - b.index);
 }
 

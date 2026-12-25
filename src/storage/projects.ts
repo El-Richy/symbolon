@@ -29,12 +29,19 @@ export async function deleteFile(project: Project, fileId: string): Promise<void
   ]);
 }
 
-/** Borra el proyecto y sus archivos. Las conversaciones se quedan, sin proyecto. */
+/** Borra el proyecto, sus archivos y sus recuerdos. Las conversaciones se quedan, sin proyecto. */
 export async function deleteProject(id: string): Promise<void> {
-  const tx = (await openSymbolonDb()).transaction(['projects', 'files', 'conversations'], 'readwrite');
+  const tx = (await openSymbolonDb()).transaction(
+    ['projects', 'files', 'memories', 'conversations'],
+    'readwrite',
+  );
   await tx.objectStore('projects').delete(id);
   const files = tx.objectStore('files');
   for (const key of await files.index('projectId').getAllKeys(id)) await files.delete(key);
+  const memories = tx.objectStore('memories');
+  for (const memory of await memories.getAll()) {
+    if (memory.projectId === id) await memories.delete(memory.id);
+  }
   const conversations = tx.objectStore('conversations');
   for (const conversation of await conversations.getAll()) {
     if (conversation.projectId === id) await conversations.put({ ...conversation, projectId: null });

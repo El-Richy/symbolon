@@ -435,7 +435,7 @@ test('en un proyecto, cada pregunta lleva sus instrucciones y sus archivos', asy
   expect(chat().addFile(project, note('Mi perro se llama Kiwi.'))).toBeNull();
   fetchMock.mockImplementation(async () => reply('ok'));
 
-  const id = chat().send(null, 'hola', project)!;
+  const id = chat().send(null, 'hola', { projectId: project })!;
   await settled(id);
   expect(sentMessages()[0]).toEqual({ role: 'system', content: 'Sé breve.\n\nCita la página.' });
   expect(sentMessages().at(-1).content).toContain('Kiwi');
@@ -449,7 +449,7 @@ test('al volver a abrir, no se pregunta en un proyecto hasta leer sus archivos',
   const project = chat().createProject('Tesis');
   chat().addFile(project, note('Kiwi'));
   fetchMock.mockImplementation(async () => reply('ok'));
-  const id = chat().send(null, 'hola', project)!;
+  const id = chat().send(null, 'hola', { projectId: project })!;
   await settled(id);
 
   await vi.waitFor(async () => {
@@ -467,7 +467,7 @@ test('borrar un proyecto deja sus conversaciones, y una se puede mover a otro', 
   const [one, two] = [chat().createProject('Uno'), chat().createProject('Dos')];
   chat().addFile(two, note('Kiwi'));
   fetchMock.mockImplementation(async () => reply('ok'));
-  const id = chat().send(null, 'hola', one)!;
+  const id = chat().send(null, 'hola', { projectId: one })!;
   await settled(id);
   chat().removeProject(one);
   expect(chat().projects.map(({ name }) => name)).toEqual(['Dos']);
@@ -490,4 +490,78 @@ test('hay un tope de texto por proyecto', () => {
   const book = note('a'.repeat(1_000_000), 'libro.txt');
   for (let count = 0; count < 3; count++) expect(chat().addFile(project, book)).toBeNull();
   expect(chat().addFile(project, book)).toContain('«libro.txt»: con este');
+});
+
+test('un recuerdo va en otras conversaciones, también después de volver a abrir', async () => {
+  expect(chat().remember({ text: ' Uso  Linux Mint ', projectId: null })).toBeNull();
+  expect(chat().remember({ text: 'uso linux mint', projectId: null })).toContain('Ya estaba');
+  await vi.waitFor(async () => {
+    await reopen();
+    expect(chat().memories).toHaveLength(1);
+  });
+  fetchMock.mockImplementation(async () => reply('ok'));
+  const id = ask('¿Cómo instalo un editor?');
+  await settled(id);
+  expect(sentMessages()[0].content).toContain('- Uso Linux Mint');
+  expect(lastAnswer(id).context?.memory.texts).toEqual(['Uso Linux Mint']);
+
+  // Borrarlo no cambia lo que ya se envió, y deja de enviarse.
+  chat().forget([chat().memories[0]!.id]);
+  expect(lastAnswer(id).context?.memory.texts).toEqual(['Uso Linux Mint']);
+  ask('¿Y otro?', id);
+  expect(JSON.stringify(sentMessages())).not.toContain('Linux');
+});
+
+test('la memoria se apaga en una conversación o en todas', async () => {
+  chat().remember({ text: 'Uso Linux', projectId: null });
+  fetchMock.mockImplementation(async () => reply('ok'));
+  const id = chat().send(null, 'hola', { memory: false })!;
+  await settled(id);
+  expect(JSON.stringify(sentMessages())).not.toContain('Linux');
+  await vi.waitFor(async () => {
+    await reopen();
+    expect(chat().conversations[0]?.memory).toBe(false);
+  });
+  await chat().open(id);
+  chat().setMemoryFor(id, true);
+  ask('otra', id);
+  expect(JSON.stringify(sentMessages())).toContain('Linux');
+  await settled(id);
+
+  chat().setMemoryOn(false);
+  await settled(ask('hola'));
+  expect(JSON.stringify(sentMessages())).not.toContain('Linux');
+});
+
+test('lo que se recuerda de un proyecto se queda en él y se borra con él', async () => {
+  const project = chat().createProject('Tienda');
+  chat().remember({ text: 'Uso Linux', projectId: null });
+  chat().remember({ text: 'Aquí usamos Postgres', projectId: project });
+  fetchMock.mockImplementation(async () => reply('ok'));
+  await settled(chat().send(null, 'hola', { projectId: project })!);
+  expect(sentMessages()[0].content).toMatch(/Linux[^]*Postgres/);
+  await settled(ask('hola'));
+  expect(sentMessages()[0].content).not.toContain('Postgres');
+  chat().removeProject(project);
+  expect(chat().memories.map(({ text }) => text)).toEqual(['Uso Linux']);
+});
+
+test('al comparar, todos reciben los mismos recuerdos, también al reintentar uno', async () => {
+  for (let index = 0; index < 30; index++) {
+    chat().remember({ text: `Dato número ${index} sobre cualquier cosa`, projectId: null });
+  }
+  const small = { baseUrl: MODEL.baseUrl, model: 'chico', contextSize: 3_000, price: null, images: null };
+  chat().setComparison({ on: true, models: [small] });
+  fetchMock.mockImplementation(async (_url, init) =>
+    String(init?.body).includes('chico') ? reply('ok') : new Response('', { status: 500 }),
+  );
+  const id = ask('hola');
+  const memories = () => turnsOf(id)[0]!.answers.map(({ context }) => context!.memory);
+  await vi.waitFor(() =>
+    expect(turnsOf(id)[0]!.answers.map(({ status }) => status)).toEqual(['failed', 'done']),
+  );
+  expect(memories()[0]!.left).toBeGreaterThan(0);
+  expect(memories()[0]).toEqual(memories()[1]);
+  chat().retryOne(id, turnsOf(id)[0]!.answers[0]!.id);
+  expect(memories()[0]).toEqual(memories()[1]);
 });

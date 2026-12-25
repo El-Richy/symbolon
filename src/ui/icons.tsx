@@ -43,6 +43,13 @@ export const ProjectIcon = () => (
   </Icon>
 );
 
+export const MemoryIcon = ({ off = false }: { off?: boolean }) => (
+  <Icon>
+    <path d="M7 4.5h10a1 1 0 0 1 1 1V20l-6-4-6 4V5.5a1 1 0 0 1 1-1z" />
+    {off && <path d="m3.5 3.5 17 17" />}
+  </Icon>
+);
+
 export const CompareIcon = () => (
   <Icon>
     <rect x="3.5" y="5" width="7" height="14" rx="2" />

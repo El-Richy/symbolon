@@ -11,6 +11,7 @@ const conversation = (id: string, updatedAt = 1): Conversation => ({
   createdAt: 1,
   updatedAt,
   projectId: null,
+  memory: true,
 });
 const turn = (question: string, status: 'streaming' | 'done' = 'done'): Turn => ({
   id: question,

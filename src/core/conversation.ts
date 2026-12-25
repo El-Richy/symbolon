@@ -5,6 +5,8 @@ export interface Conversation {
   createdAt: number;
   updatedAt: number;
   projectId: string | null;
+  /** Si los recuerdos van con sus preguntas. */
+  memory: boolean;
 }
 
 export const MAX_TITLE = 80;

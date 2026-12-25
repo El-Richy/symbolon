@@ -2,6 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { DEFAULT_CONTEXT_SIZE } from '../core/context';
 import type { Price } from '../core/cost';
 import type { Conversation } from '../core/conversation';
+import type { Memory } from '../core/memory';
 import type { Project, ProjectFile } from '../core/project';
 import type { Turn } from '../core/turn';
 
@@ -35,14 +36,15 @@ interface SymbolonDb extends DBSchema {
   connections: { key: string; value: SavedConnection };
   projects: { key: string; value: Project };
   files: { key: string; value: ProjectFile; indexes: { projectId: string } };
-  settings: { key: 'instructions' | 'comparison'; value: string | Comparison };
+  memories: { key: string; value: Memory };
+  settings: { key: 'instructions' | 'comparison' | 'memory'; value: string | Comparison | boolean };
 }
 
 let connection: Promise<IDBPDatabase<SymbolonDb>> | undefined;
 
 /** Los datos de esta persona. Viven en su navegador y no salen de él. */
 export function openSymbolonDb(): Promise<IDBPDatabase<SymbolonDb>> {
-  connection ??= openDB<SymbolonDb>('symbolon', 3, {
+  connection ??= openDB<SymbolonDb>('symbolon', 4, {
     async upgrade(db, oldVersion, _newVersion, tx) {
       if (oldVersion < 1) {
         db.createObjectStore('conversations', { keyPath: 'id' });
@@ -60,6 +62,7 @@ export function openSymbolonDb(): Promise<IDBPDatabase<SymbolonDb>> {
         db.createObjectStore('projects', { keyPath: 'id' });
         db.createObjectStore('files', { keyPath: 'id' }).createIndex('projectId', 'projectId');
       }
+      if (oldVersion < 4) db.createObjectStore('memories', { keyPath: 'id' });
     },
     // Otra pestaña con una versión más nueva de la app pide paso: se suelta la conexión.
     blocking: (_current, _blocked, event) => {

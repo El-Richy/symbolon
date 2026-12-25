@@ -2,6 +2,7 @@ import type { ContextReport } from './context';
 import { MAX_TITLE, type Conversation } from './conversation';
 import type { Price } from './cost';
 import type { SentFile } from './files';
+import { cleanMemory, NO_MEMORY, type Memory, type SentMemory } from './memory';
 import type { Range } from './passages';
 import { MAX_PROJECT_NAME, type Project, type ProjectFile } from './project';
 import { settleTurn, type Answer, type Turn, type Usage } from './turn';
@@ -20,15 +21,17 @@ export interface FullProject extends Project {
 export interface BackupData {
   conversations: FullConversation[];
   projects: FullProject[];
+  memories: Memory[];
 }
 
 /**
- * La copia lleva las conversaciones y los proyectos con sus archivos: ni claves ni proveedores.
+ * La copia lleva las conversaciones, los proyectos con sus archivos y los recuerdos: ni claves ni
+ * proveedores.
  * Cada respuesta incluye lo que vio el modelo, así que las instrucciones que se usaron van dentro.
  */
-export function writeBackup({ conversations, projects }: BackupData, now: Date): string {
+export function writeBackup({ conversations, projects, memories }: BackupData, now: Date): string {
   const exportedAt = now.toISOString();
-  const backup = { format: FORMAT, version: VERSION, exportedAt, conversations, projects };
+  const backup = { format: FORMAT, version: VERSION, exportedAt, conversations, projects, memories };
   return JSON.stringify(backup, (key, value: unknown) => (key === 'baseUrl' ? undefined : value));
 }
 
@@ -45,6 +48,8 @@ export function readBackup(text: string): BackupData {
       conversations: list(backup.conversations).map(readConversation),
       // Las copias de antes de la 1.2 no tienen proyectos.
       projects: backup.projects == null ? [] : list(backup.projects).map(readProject),
+      // Ni recuerdos las de antes de la 1.3.
+      memories: backup.memories == null ? [] : list(backup.memories).map(readMemory),
     };
   } catch (cause) {
     throw new Error('Ese archivo no es una copia válida de Symbolon. No se importó nada.', { cause });
@@ -83,6 +88,19 @@ function readFile(value: unknown, projectId: string): ProjectFile {
   };
 }
 
+function readMemory(value: unknown): Memory {
+  const source = record(value);
+  const text = cleanMemory(string(source.text));
+  if (!text) throw new Error('recuerdo vacío');
+  return {
+    id: id(source.id),
+    text,
+    projectId: source.projectId == null ? null : id(source.projectId),
+    createdAt: time(source.createdAt),
+    updatedAt: time(source.updatedAt),
+  };
+}
+
 function readConversation(value: unknown): FullConversation {
   const source = record(value);
   return {
@@ -91,6 +109,7 @@ function readConversation(value: unknown): FullConversation {
     createdAt: time(source.createdAt),
     updatedAt: time(source.updatedAt),
     projectId: source.projectId == null ? null : id(source.projectId),
+    memory: source.memory !== false,
     turns: list(source.turns).map(readTurn),
   };
 }
@@ -130,6 +149,7 @@ function readContext(value: unknown): ContextReport {
     contextSize: count(source.contextSize),
     answerTokens: count(source.answerTokens),
     instructions: { text: string(instructions.text), tokens: count(instructions.tokens) },
+    memory: source.memory == null ? NO_MEMORY : readSentMemory(source.memory),
     history: list(source.history).map((value) => {
       const item = record(value);
       return { turnId: id(item.turnId), answerId: id(item.answerId), tokens: count(item.tokens) };
@@ -141,6 +161,11 @@ function readContext(value: unknown): ContextReport {
     questionTokens: count(source.questionTokens),
     files: source.files == null ? [] : list(source.files).map(readSentFile),
   };
+}
+
+function readSentMemory(value: unknown): SentMemory {
+  const source = record(value);
+  return { texts: list(source.texts).map(string), tokens: count(source.tokens), left: count(source.left) };
 }
 
 const FILE_STATUSES = ['whole', 'partial', 'unrelated', 'no-space', 'no-images'] as const;

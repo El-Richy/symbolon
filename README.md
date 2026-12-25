@@ -21,6 +21,7 @@ En la antigua Grecia, un _symbolon_ era una ficha partida en dos: cada persona g
 - Hace la misma pregunta a dos o tres modelos a la vez, para comparar.
 - Chatea con OpenRouter, OpenAI, Groq, Mistral, DeepSeek, Gemini, Cerebras o un modelo en tu propio equipo.
 - Agrupa conversaciones en proyectos, con sus instrucciones y sus archivos: PDF, Word, imágenes y texto.
+- Recuerda lo que le digas de ti y lo usa en otras conversaciones.
 - Guarda, busca, renombra, exporta e importa conversaciones.
 - Enseña el razonamiento del modelo mientras llega, si el proveedor lo entrega.
 - Funciona en el teléfono y se puede instalar como app. Tiene tema claro y oscuro.
@@ -30,7 +31,7 @@ En la antigua Grecia, un _symbolon_ era una ficha partida en dos: cada persona g
 Un modelo no recuerda nada: en cada mensaje hay que volver a mandarle la conversación, y solo admite una cantidad limitada de texto, que se mide en tokens. Symbolon reparte ese espacio así:
 
 1. Aparta sitio para la respuesta: un cuarto del total, hasta 4.096 tokens.
-2. Pone tus instrucciones y tu mensaje. Si no caben, avisa y no envía nada.
+2. Pone tus instrucciones y tu mensaje. Si no caben, avisa y no envía nada. Detrás de las instrucciones van tus recuerdos.
 3. En un proyecto, añade sus archivos, o las partes que hacen falta.
 4. Llena lo que queda con los turnos más recientes, siempre enteros. Al llegar a uno que no cabe, para: así no quedan huecos en medio.
 
@@ -53,6 +54,17 @@ Cuando un modelo no leyó un archivo entero, se dice junto a la respuesta. En **
 - Un PDF escaneado no tiene texto que leer: hay que subirlo como imagen.
 - Al borrar un proyecto se borran sus archivos, pero no sus conversaciones.
 
+## Memoria
+
+En **Memoria** escribes cosas sobre ti que sirven en cualquier conversación, como «Uso Linux Mint». Van con cada pregunta, para que el modelo no te recomiende un programa de Windows. En **Qué vio** están los que se enviaron.
+
+- Van todos mientras quepan en 600 tokens, y como mucho en una décima parte del modelo. No se filtran por palabras, porque «¿cómo instalo un editor?» no menciona Linux. Solo si no caben van primero los que comparten palabras con la pregunta, y luego los más recientes.
+- Un recuerdo puede valer en todas partes o solo en un proyecto. Al borrar el proyecto, se borran los suyos.
+- Se apaga en una conversación con el botón de arriba, o en todas desde **Memoria**.
+- Al comparar, todos los modelos reciben los mismos.
+- Hasta 100 recuerdos de 200 caracteres. Le llegan al proveedor de cada modelo que uses: no escribas claves.
+- Si borras uno, deja de enviarse, pero las respuestas que ya lo usaron lo siguen enseñando.
+
 ## Comparar
 
 ![Tres modelos responden a la misma pregunta, en columnas](docs/comparar.png)
@@ -73,10 +85,10 @@ No son animaciones grabadas: se mueve con tus teclas y con las palabras que van 
 
 ## Dónde quedan tus datos
 
-Todo se guarda en tu navegador: las conversaciones, los proyectos, los archivos, los borradores, las instrucciones y la clave. Symbolon no tiene servidor; tus mensajes van directos al proveedor que elijas.
+Todo se guarda en tu navegador: las conversaciones, los proyectos, los archivos, los recuerdos, los borradores, las instrucciones y la clave. Symbolon no tiene servidor; tus mensajes van directos al proveedor que elijas.
 
 - La clave se guarda **sin cifrar**. Cifrarla con otra clave guardada en el mismo sitio no protegería nada. Lo que la protege es que la app no ejecuta código ajeno. No la dejes en un equipo compartido.
-- Si borras los datos del navegador, se pierde todo. Exporta una copia de vez en cuando: lleva las conversaciones, los proyectos con sus archivos y lo que vio el modelo en cada respuesta, incluidas tus instrucciones. Nunca las claves.
+- Si borras los datos del navegador, se pierde todo. Exporta una copia de vez en cuando: lleva las conversaciones, los proyectos con sus archivos, la memoria y lo que vio el modelo en cada respuesta, incluidas tus instrucciones. Nunca las claves.
 
 ## Límites
 

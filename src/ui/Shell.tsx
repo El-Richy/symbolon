@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Outlet } from 'react-router';
 import { useChatStore } from '../chat/store';
 import { ConversationList } from './ConversationList';
@@ -32,7 +32,9 @@ export function Shell() {
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <Outlet />
+          <Suspense>
+            <Outlet />
+          </Suspense>
         </div>
       </div>
     </div>

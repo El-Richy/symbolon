@@ -20,7 +20,7 @@ function reasoningNote(tokens: number | null, text: string): string {
 }
 
 const SPEAKERS: Record<ChatMessage['role'], string> = {
-  system: 'Instrucciones',
+  system: 'Instrucciones y memoria',
   user: 'Tú',
   assistant: 'Modelo',
 };
@@ -34,8 +34,12 @@ export function ContextPanel({ conversationId, turn, answer, report }: Props) {
   const messages = messagesOf(report, turns, turn.question, files);
   const historyTokens = report.history.reduce((sum, { tokens }) => sum + tokens, 0);
   const sent = sentTokens(report);
+  const { memory } = report;
   const rows: [string, number][] = [
     ['Instrucciones', report.instructions.tokens],
+    ...(memory.texts.length > 0
+      ? [[`Recuerdos (${memory.texts.length})`, memory.tokens] as [string, number]]
+      : []),
     [`Turnos anteriores (${report.history.length})`, historyTokens],
     ...(report.files.length > 0
       ? [['Archivos', report.files.reduce((sum, { tokens }) => sum + tokens, 0)] as [string, number]]
@@ -73,6 +77,12 @@ export function ContextPanel({ conversationId, turn, answer, report }: Props) {
           : `Enviado: ${formatCount(sent)} estimados. El proveedor no dio la cuenta real.`}
         {usage && price && ` Costo aproximado: ${formatCost(costOf(price, usage.input, usage.output))}.`}
       </p>
+      {memory.left > 0 && (
+        <p>
+          {memory.left === 1 ? 'Un recuerdo no cabía' : `${memory.left} recuerdos no cabían`} y no se
+          enviaron.
+        </p>
+      )}
       {report.files.length > 0 && (
         <section>
           <h2 className="font-semibold">Archivos del proyecto</h2>

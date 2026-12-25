@@ -30,12 +30,12 @@ export function DataScreen() {
     const file = input.files?.[0];
     if (!file) return;
     try {
-      const { conversations, projects } = await importBackup(await file.text());
+      const { conversations, projects, memories } = await importBackup(await file.text());
       setResult({
         ok: true,
         text:
-          conversations.length + projects.length > 0
-            ? `Conversaciones importadas: ${conversations.length}. Proyectos: ${projects.length}.`
+          conversations.length + projects.length + memories.length > 0
+            ? `Conversaciones importadas: ${conversations.length}. Proyectos: ${projects.length}. Recuerdos: ${memories.length}.`
             : 'No había nada nuevo: ya tienes lo mismo, igual o más reciente.',
       });
     } catch (error) {
@@ -69,8 +69,8 @@ export function DataScreen() {
       <section className="space-y-2">
         <h2 className="font-semibold">Exportar</h2>
         <p>
-          Un archivo con todas tus conversaciones, y los proyectos con sus archivos, sin claves. Incluye lo
-          que vio el modelo en cada respuesta, también tus instrucciones.
+          Un archivo con todas tus conversaciones, los proyectos con sus archivos y la memoria, sin claves.
+          Incluye lo que vio el modelo en cada respuesta, también tus instrucciones.
         </p>
         <button type="button" className="button" onClick={() => void handleExport()}>
           Exportar
@@ -92,8 +92,8 @@ export function DataScreen() {
       <section className="space-y-2">
         <h2 className="font-semibold">Borrar todo</h2>
         <p>
-          Borra de este navegador las conversaciones, los proyectos, los borradores, las instrucciones y las
-          claves.
+          Borra de este navegador las conversaciones, los proyectos, la memoria, los borradores, las
+          instrucciones y las claves.
         </p>
         <button type="button" className="button" onClick={() => setConfirming(true)}>
           Borrar todo…
@@ -115,8 +115,8 @@ export function DataScreen() {
           onClose={() => setConfirming(false)}
         >
           <p>
-            Se borrarán tus conversaciones, tus proyectos, tus instrucciones y tus claves. No se puede
-            deshacer.
+            Se borrarán tus conversaciones, tus proyectos, tu memoria, tus instrucciones y tus claves. No se
+            puede deshacer.
           </p>
         </Dialog>
       )}

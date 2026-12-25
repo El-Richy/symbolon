@@ -1,4 +1,5 @@
 import { describeFiles, imagesOf, NO_FILES, pickFiles, type SentFile } from './files';
+import { describeMemory, NO_MEMORIES, NO_MEMORY, pickMemories, type Memory, type SentMemory } from './memory';
 import type { ProjectFile } from './project';
 import { messageTokens } from './tokens';
 import { chosenAnswer, type Turn } from './turn';
@@ -25,6 +26,7 @@ export interface ContextReport {
   /** Sitio que se dejó libre para la respuesta. */
   answerTokens: number;
   instructions: { text: string; tokens: number };
+  memory: SentMemory;
   /** Turnos anteriores que entraron, con la respuesta que se usó. */
   history: { turnId: string; answerId: string; tokens: number }[];
   /** Turnos anteriores que quedaron fuera. */
@@ -43,6 +45,8 @@ export interface ContextInput {
   previous: Turn[];
   question: string;
   contextSize: number;
+  /** Ya elegidos, con `pickMemory`. */
+  memory?: SentMemory;
   /** Los archivos del proyecto. */
   files?: ProjectFile[];
   /** Si el modelo admite imágenes, o `null` si no se sabe. */
@@ -51,18 +55,19 @@ export interface ContextInput {
 
 /**
  * Decide qué ve el modelo. Primero se aparta sitio para la respuesta; luego entran las
- * instrucciones y la pregunta, que no se recortan; y lo que quede se reparte entre los archivos
- * y el historial. Los archivos eligen primero: si no, desaparecerían al alargarse la conversación.
+ * instrucciones y la pregunta, que no se recortan, y los recuerdos; y lo que quede se reparte entre
+ * los archivos y el historial. Los archivos eligen primero: si no, desaparecerían al alargarse la conversación.
  */
 export function composeContext({
   instructions,
   previous,
   question,
   contextSize,
+  memory = NO_MEMORY,
   files = NO_FILES,
   images = null,
 }: ContextInput): Composed {
-  const answerTokens = Math.min(MAX_ANSWER_TOKENS, Math.floor(contextSize / 4));
+  const answerTokens = answerRoom(contextSize);
   const available = contextSize - answerTokens;
   const text = instructions.trim();
   const instructionsTokens = messageTokens(text);
@@ -70,7 +75,7 @@ export function composeContext({
   const needed = instructionsTokens + questionTokens;
   if (needed > available) return { fits: false, needed, available };
 
-  const room = available - needed;
+  const room = available - needed - memory.tokens;
   // La mitad del sitio, o lo que el historial no vaya a usar si es más.
   const filesRoom = files.length > 0 ? Math.max(Math.floor(room / 2), room - historyTokens(previous)) : 0;
   const sentFiles = pickFiles(files, {
@@ -85,11 +90,37 @@ export function composeContext({
     contextSize,
     answerTokens,
     instructions: { text, tokens: instructionsTokens },
+    memory,
     ...pickHistory(previous, room - filesTokens),
     questionTokens,
     files: sentFiles,
   };
   return { fits: true, messages: messagesOf(report, previous, question, files), report };
+}
+
+function answerRoom(contextSize: number): number {
+  return Math.min(MAX_ANSWER_TOKENS, Math.floor(contextSize / 4));
+}
+
+/**
+ * Los recuerdos que acompañan a una pregunta. Son los mismos para todos los modelos a los que se
+ * le hace, calculados para el más pequeño: si no, la comparación no sería pareja. En uno pequeño
+ * ocupan como mucho una décima parte, y nunca impiden que quepa la pregunta.
+ */
+export function pickMemory(
+  sizes: number[],
+  {
+    memories = NO_MEMORIES,
+    instructions,
+    previous,
+    question,
+  }: Pick<ContextInput, 'instructions' | 'previous' | 'question'> & { memories?: Memory[] },
+): SentMemory {
+  if (memories.length === 0) return NO_MEMORY;
+  const size = Math.min(...sizes);
+  const free = size - answerRoom(size) - messageTokens(instructions.trim()) - messageTokens(question);
+  const room = Math.min(free, Math.floor(size / 10));
+  return pickMemories(memories, { room, question, previousQuestion: previous.at(-1)?.question });
 }
 
 /**
@@ -154,7 +185,8 @@ export function messagesOf(
   files: ProjectFile[] = NO_FILES,
 ): ChatMessage[] {
   const messages: ChatMessage[] = [];
-  if (report.instructions.text) messages.push({ role: 'system', content: report.instructions.text });
+  const system = [report.instructions.text, describeMemory(report.memory)].filter(Boolean).join('\n\n');
+  if (system) messages.push({ role: 'system', content: system });
   for (const { turnId, answerId } of report.history) {
     const turn = previous.find(({ id }) => id === turnId);
     const answer = turn?.answers.find(({ id }) => id === answerId);
@@ -172,9 +204,9 @@ export function messagesOf(
 }
 
 /** Lo que ocupa lo enviado, sin contar el sitio para la respuesta. */
-export function sentTokens({ instructions, history, questionTokens, files }: ContextReport): number {
+export function sentTokens({ instructions, memory, history, questionTokens, files }: ContextReport): number {
   return [...history, ...files].reduce(
     (sum, { tokens }) => sum + tokens,
-    instructions.tokens + questionTokens,
+    instructions.tokens + memory.tokens + questionTokens,
   );
 }

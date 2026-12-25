@@ -116,8 +116,9 @@ export function ConversationList() {
         ))}
         {query && groups.length === 0 && <p className="text-muted">Ningún título coincide.</p>}
       </div>
-      <div className="flex flex-wrap justify-between gap-x-2 text-sm">
+      <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-sm">
         <NavLink to="/instrucciones">Instrucciones</NavLink>
+        <NavLink to="/memoria">Memoria</NavLink>
         <NavLink to="/apariencia">Apariencia</NavLink>
         <NavLink to="/datos">Tus datos</NavLink>
       </div>

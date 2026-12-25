@@ -1,14 +1,22 @@
 import type { BackupData } from '../core/backup';
+import { findSame } from '../core/memory';
 import { toConversation, toTurn, turnsOf } from './conversations';
 import { openSymbolonDb } from './db';
 
 export async function exportEverything(): Promise<BackupData> {
-  const tx = (await openSymbolonDb()).transaction(['conversations', 'turns', 'projects', 'files']);
-  const [conversations, turns, projects, files] = await Promise.all([
+  const tx = (await openSymbolonDb()).transaction([
+    'conversations',
+    'turns',
+    'projects',
+    'files',
+    'memories',
+  ]);
+  const [conversations, turns, projects, files, memories] = await Promise.all([
     tx.objectStore('conversations').getAll(),
     tx.objectStore('turns').getAll(),
     tx.objectStore('projects').getAll(),
     tx.objectStore('files').getAll(),
+    tx.objectStore('memories').getAll(),
   ]);
   const byConversation = Map.groupBy(turns, ({ conversationId }) => conversationId);
   const byProject = Map.groupBy(files, ({ projectId }) => projectId);
@@ -18,6 +26,7 @@ export async function exportEverything(): Promise<BackupData> {
       turns: (byConversation.get(conversation.id) ?? []).map(toTurn),
     })),
     projects: projects.map((project) => ({ ...project, files: byProject.get(project.id) ?? [] })),
+    memories,
   };
 }
 
@@ -25,6 +34,7 @@ export async function exportEverything(): Promise<BackupData> {
 export interface Imported {
   conversations: string[];
   projects: string[];
+  memories: string[];
 }
 
 /**
@@ -33,14 +43,15 @@ export interface Imported {
  */
 export async function importEverything(incoming: BackupData): Promise<Imported> {
   const tx = (await openSymbolonDb()).transaction(
-    ['conversations', 'turns', 'projects', 'files'],
+    ['conversations', 'turns', 'projects', 'files', 'memories'],
     'readwrite',
   );
   const conversations = tx.objectStore('conversations');
   const turns = tx.objectStore('turns');
   const projects = tx.objectStore('projects');
   const files = tx.objectStore('files');
-  const imported: Imported = { conversations: [], projects: [] };
+  const memories = tx.objectStore('memories');
+  const imported: Imported = { conversations: [], projects: [], memories: [] };
 
   for (const { files: newFiles, ...project } of incoming.projects) {
     const saved = await projects.get(project.id);
@@ -62,6 +73,18 @@ export async function importEverything(incoming: BackupData): Promise<Imported> 
       await turns.put({ ...turn, conversationId: conversation.id, position });
     }
     imported.conversations.push(conversation.id);
+  }
+  const known = new Map((await memories.getAll()).map((memory) => [memory.id, memory]));
+  for (const memory of incoming.memories) {
+    const saved = known.get(memory.id);
+    if (saved && saved.updatedAt >= memory.updatedAt) continue;
+    // Uno de un proyecto que no existe no puede pasar a valer en todas partes.
+    if (memory.projectId !== null && !(await projects.getKey(memory.projectId))) continue;
+    // Aquí no cuenta el tope de recuerdos: descartar algunos en silencio sería peor.
+    if (findSame([...known.values()], memory)) continue;
+    known.set(memory.id, memory);
+    await memories.put(memory);
+    imported.memories.push(memory.id);
   }
   await tx.done;
   return imported;

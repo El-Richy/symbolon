@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { labelledAnswers, sawLess, summaryPrompt, withUsableChoice } from './comparison';
+import { NO_MEMORY } from './memory';
 import type { Answer, Turn } from './turn';
 
 const answer = (id: string, change: Partial<Answer> = {}): Answer => ({
@@ -27,6 +28,7 @@ const missing = (count: number, fromFiles = 0): Answer['context'] => ({
   contextSize: 1_000,
   answerTokens: 250,
   instructions: { text: '', tokens: 0 },
+  memory: NO_MEMORY,
   history: [],
   omitted: Array.from({ length: count }, (_, index) => ({ turnId: `${index}`, reason: 'no-space' })),
   questionTokens: 1,

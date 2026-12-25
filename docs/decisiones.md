@@ -50,3 +50,10 @@ Para cada decisión: qué opciones había, cuál elegí, por qué, y qué cambia
 - **Los archivos tienen un tope de tokens aunque quepan más.** _Por qué:_ pendiente.
 - **Si un archivo no se leyó entero, se dice junto a la respuesta.** _Por qué:_ pendiente.
 - **Borrar un proyecto no borra sus conversaciones.** _Por qué:_ pendiente.
+
+## Etapa 7. Memoria
+
+- **Los recuerdos van todos mientras quepan, sin buscar por palabras.** _Por qué:_ pendiente.
+- **La memoria se puede apagar en una sola conversación.** _Por qué:_ pendiente.
+- **Lo que se recuerda de un proyecto no sale de él.** _Por qué:_ pendiente.
+- **Al comparar, todos los modelos reciben los mismos recuerdos.** _Por qué:_ pendiente.

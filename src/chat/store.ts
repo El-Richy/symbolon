@@ -3,9 +3,10 @@ import { readBackup } from '../core/backup';
 import { NO_FILES } from '../core/files';
 import { formatCount } from '../core/format';
 import { labelledAnswers, MAX_COMPARED, summaryPrompt, withUsableChoice } from '../core/comparison';
-import { composeContext, sentTokens, type Composed } from '../core/context';
+import { composeContext, pickMemory, sentTokens, type Composed } from '../core/context';
 import type { PlannedCall, Price } from '../core/cost';
 import { byRecent, MAX_TITLE, titleFrom, type Conversation } from '../core/conversation';
+import { cleanMemory, memoriesFor, NO_MEMORIES, whyNotRemember, type Memory } from '../core/memory';
 import { shortModelName } from '../core/model-name';
 import {
   byName,
@@ -31,6 +32,7 @@ import {
 } from '../storage/conversations';
 import { askToKeepData, describeStorageError, type Comparison } from '../storage/db';
 import { writeDraft } from '../storage/drafts';
+import { deleteMemories, listMemories, saveMemory } from '../storage/memories';
 import {
   addFile,
   deleteFile,
@@ -42,9 +44,11 @@ import {
 import {
   loadComparison,
   loadInstructions,
+  loadMemoryOn,
   NO_COMPARISON,
   saveComparison,
   saveInstructions,
+  saveMemoryOn,
 } from '../storage/settings';
 
 export interface ActiveModel extends Connection {
@@ -76,6 +80,9 @@ interface ChatState {
   projects: Project[];
   /** Los archivos de los proyectos abiertos. */
   files: Record<string, ProjectFile[]>;
+  memories: Memory[];
+  /** Apagada, no va con ninguna pregunta. */
+  memoryOn: boolean;
   /** Se envían a cualquier modelo, delante de cada pregunta. */
   instructions: string;
   /** Los modelos que responden junto al activo, y si ahora mismo se comparan. */
@@ -99,15 +106,25 @@ interface ChatState {
   /** Devuelve por qué no se pudo, o `null` si se añadió. */
   addFile: (projectId: string, file: ReadFile) => string | null;
   removeFile: (projectId: string, fileId: string) => void;
-  /** Sus conversaciones se quedan, sin proyecto. */
+  /** Devuelve por qué no se pudo, o `null` si se guardó. Con `id`, cambia uno que ya estaba. */
+  remember: (memory: Pick<Memory, 'text' | 'projectId'> & { id?: string }) => string | null;
+  forget: (memoryIds: string[]) => void;
+  setMemoryOn: (on: boolean) => void;
+  /** Si una conversación usa la memoria. Vale desde la siguiente pregunta. */
+  setMemoryFor: (conversationId: string, on: boolean) => void;
+  /** Borra también sus recuerdos. Sus conversaciones se quedan, sin proyecto. */
   removeProject: (projectId: string) => void;
   /** Pasa una conversación a un proyecto, o a ninguno. Vale desde la siguiente pregunta. */
   move: (conversationId: string, projectId: string | null) => void;
   /**
-   * Con `null` empieza una conversación, en un proyecto si se indica. Devuelve su id, o `null`
-   * si no aceptó la pregunta; en ese caso, quien llama conserva el texto.
+   * Con `null` empieza una conversación, como diga `start`. Devuelve su id, o `null` si no aceptó
+   * la pregunta; en ese caso, quien llama conserva el texto.
    */
-  send: (conversationId: string | null, question: string, projectId?: string | null) => string | null;
+  send: (
+    conversationId: string | null,
+    question: string,
+    start?: Partial<Pick<Conversation, 'projectId' | 'memory'>>,
+  ) => string | null;
   /** Vuelve a pedir la respuesta del último turno, con el modelo activo. */
   retry: (conversationId: string) => void;
   /** Al comparar, repite una sola respuesta con su mismo modelo. Las demás siguen. */
@@ -220,25 +237,20 @@ export const useChatStore = create<ChatState>((set, get) => {
 
   /**
    * Arma lo que verá cada modelo, según su tamaño. Si en alguno no cabe ni la pregunta, lo
-   * explica y no se envía a ninguno: responderían solo algunos sin que se sepa por qué.
+   * explica y no se envía a ninguno: responderían solo algunos sin que se sepa por qué. En
+   * `others` van los tamaños de los modelos con los que se compara y a los que no se pregunta.
    */
   function plan(
     models: ActiveModel[],
     previous: Turn[],
     question: string,
-    projectId: string | null,
+    where: Place,
+    others: number[] = [],
   ): Call[] | null {
-    const material = materialFor(get(), projectId);
+    const material = materialFor(get(), where);
     if (!material) return null; // Aún se están leyendo sus archivos.
     const calls: Call[] = [];
-    for (const active of models) {
-      const composed = composeContext({
-        ...material,
-        previous,
-        question,
-        contextSize: active.contextSize,
-        images: active.images,
-      });
+    for (const { active, composed } of composeAll(models, material, previous, question, others)) {
       if (!composed.fits) {
         const what = material.instructions ? 'Tu mensaje y las instrucciones ocupan' : 'Tu mensaje ocupa';
         const where = models.length > 1 ? shortModelName(active.model) : 'este modelo';
@@ -294,20 +306,26 @@ export const useChatStore = create<ChatState>((set, get) => {
     turns: {},
     projects: [],
     files: {},
+    memories: [],
+    memoryOn: true,
     instructions: '',
     comparison: NO_COMPARISON,
     notice: null,
 
     start: async () => {
       try {
-        const [connections, conversations, projects, instructions, comparison] = await Promise.all([
-          listConnections(),
-          listConversations(),
-          listProjects(),
-          loadInstructions(),
-          loadComparison(),
-        ]);
-        set({ connections, conversations, projects: projects.sort(byName), instructions, comparison });
+        const [connections, conversations, projects, memories, memoryOn, instructions, comparison] =
+          await Promise.all([
+            listConnections(),
+            listConversations(),
+            listProjects(),
+            listMemories(),
+            loadMemoryOn(),
+            loadInstructions(),
+            loadComparison(),
+          ]);
+        projects.sort(byName);
+        set({ connections, conversations, projects, memories, memoryOn, instructions, comparison });
       } catch (error) {
         console.error(error);
         set({ notice: describeStorageError(error) });
@@ -447,10 +465,46 @@ export const useChatStore = create<ChatState>((set, get) => {
       save(deleteFile(project, fileId));
     },
 
+    remember: ({ id, text: written, projectId }) => {
+      const { memories } = get();
+      const text = cleanMemory(written);
+      const problem = whyNotRemember(memories, { text, projectId, ...(id !== undefined && { id }) });
+      if (problem) return problem;
+      const now = Date.now();
+      const old = memories.find((memory) => memory.id === id);
+      const memory: Memory = {
+        id: old?.id ?? crypto.randomUUID(),
+        text,
+        projectId,
+        createdAt: old?.createdAt ?? now,
+        updatedAt: now,
+      };
+      set({ memories: [...memories.filter((one) => one !== old), memory] });
+      save(saveMemory(memory));
+      askToKeepData();
+      return null;
+    },
+
+    forget: (memoryIds) => {
+      set((state) => ({ memories: state.memories.filter(({ id }) => !memoryIds.includes(id)) }));
+      save(deleteMemories(memoryIds));
+    },
+
+    setMemoryOn: (memoryOn) => {
+      set({ memoryOn });
+      save(saveMemoryOn(memoryOn));
+    },
+
+    setMemoryFor: (conversationId, memory) => {
+      editConversations((one) => (one.id === conversationId ? { ...one, memory } : one));
+      save(editConversation(conversationId, { memory }));
+    },
+
     removeProject: (projectId) => {
       set((state) => ({
         projects: state.projects.filter(({ id }) => id !== projectId),
         files: without(state.files, [projectId]),
+        memories: state.memories.filter((memory) => memory.projectId !== projectId),
       }));
       editConversations((one) => (one.projectId === projectId ? { ...one, projectId: null } : one));
       writeDraft(projectId, '');
@@ -462,7 +516,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       save(editConversation(conversationId, { projectId }));
     },
 
-    send: (conversationId, text, projectId = null) => {
+    send: (conversationId, text, { projectId = null, memory = true } = {}) => {
       const question = text.trim();
       if (!question) return null;
       const { conversations, turns } = get();
@@ -472,8 +526,8 @@ export const useChatStore = create<ChatState>((set, get) => {
       if (!previous || (conversationId !== null && !existing)) return null;
       const models = modelsToAsk(get());
       if (models.length === 0 || isBusy(previous) || !online()) return null;
-      const project = existing ? existing.projectId : projectId;
-      const calls = plan(models, previous, question, project);
+      const where = existing ?? { projectId, memory };
+      const calls = plan(models, previous, question, where);
       if (!calls) return null;
 
       const now = Date.now();
@@ -484,7 +538,8 @@ export const useChatStore = create<ChatState>((set, get) => {
             title: titleFrom(question),
             createdAt: now,
             updatedAt: now,
-            projectId: project,
+            projectId,
+            memory,
           };
       const answers = calls.map(({ answer }) => answer);
       const turn: Turn = {
@@ -503,7 +558,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       const conversation = get().conversations.find(({ id }) => id === conversationId);
       const active = get().connections[0];
       if (!last || !conversation || !active || isBusy([last.turn]) || !online()) return;
-      const calls = plan([active], last.previous, last.turn.question, conversation.projectId);
+      const calls = plan([active], last.previous, last.turn.question, conversation);
       if (!calls) return;
       const answers = calls.map(({ answer }) => answer);
       const turn = { ...last.turn, answers, chosenId: answers[0]!.id, summary: null };
@@ -523,7 +578,8 @@ export const useChatStore = create<ChatState>((set, get) => {
         return;
       }
       if (!online()) return;
-      const [call] = plan([active], last.previous, last.turn.question, conversation.projectId) ?? [];
+      const others = last.turn.answers.flatMap(({ context }) => context?.contextSize ?? []);
+      const [call] = plan([active], last.previous, last.turn.question, conversation, others) ?? [];
       if (!call) return;
       const { turn } = last;
       if (turn.summary) running.get(turn.summary.id)?.abort();
@@ -584,11 +640,16 @@ export const useChatStore = create<ChatState>((set, get) => {
       } catch (cause) {
         throw new Error(`No se importó nada. ${describeStorageError(cause)}`, { cause });
       }
-      const [conversations, projects] = await Promise.all([listConversations(), listProjects()]);
+      const [conversations, projects, memories] = await Promise.all([
+        listConversations(),
+        listProjects(),
+        listMemories(),
+      ]);
       // Lo que cambió se vuelve a leer cuando se abra.
       set((state) => ({
         conversations,
         projects: projects.sort(byName),
+        memories,
         turns: without(state.turns, imported.conversations),
         files: without(state.files, imported.projects),
       }));
@@ -604,6 +665,8 @@ export const useChatStore = create<ChatState>((set, get) => {
         turns: {},
         projects: [],
         files: {},
+        memories: [],
+        memoryOn: true,
         instructions: '',
         comparison: NO_COMPARISON,
         notice: null,
@@ -643,20 +706,46 @@ function findModel(state: Models, { model, baseUrl }: Answer): ActiveModel | und
 /** Lo que acompaña a la pregunta, además de la conversación. */
 export interface Material {
   instructions: string;
+  memories: Memory[];
   files: ProjectFile[];
 }
 
+/** Lo que hay que saber de una conversación para reunir su material. */
+type Place = Pick<Conversation, 'projectId' | 'memory'>;
+
 /** El de un proyecto suma lo suyo a lo general. Es `null` si sus archivos aún no se han leído. */
 export function materialFor(
-  { instructions, projects, files }: Pick<ChatState, 'instructions' | 'projects' | 'files'>,
-  projectId: string | null,
+  state: Pick<ChatState, 'instructions' | 'projects' | 'files' | 'memories' | 'memoryOn'>,
+  { projectId, memory }: Place,
 ): Material | null {
-  const project = projects.find(({ id }) => id === projectId);
-  if (!project) return { instructions: joinInstructions(instructions), files: NO_FILES };
-  const loaded = files[project.id];
-  return loaded
-    ? { instructions: joinInstructions(instructions, project.instructions), files: loaded }
-    : null;
+  const project = state.projects.find(({ id }) => id === projectId);
+  const files = project ? state.files[project.id] : NO_FILES;
+  if (!files) return null;
+  return {
+    instructions: joinInstructions(state.instructions, project?.instructions),
+    memories: state.memoryOn && memory ? memoriesFor(state.memories, projectId) : NO_MEMORIES,
+    files,
+  };
+}
+
+/** Arma la pregunta para cada modelo. Todos reciben los mismos recuerdos. */
+function composeAll(
+  models: ActiveModel[],
+  { memories, ...material }: Material,
+  previous: Turn[],
+  question: string,
+  others: number[] = [],
+): { active: ActiveModel; composed: Composed }[] {
+  const { instructions } = material;
+  const sizes = [...others, ...models.map(({ contextSize }) => contextSize)];
+  const memory = pickMemory(sizes, { memories, instructions, previous, question });
+  return models.map((active) => {
+    const { contextSize, images } = active;
+    return {
+      active,
+      composed: composeContext({ ...material, memory, previous, question, contextSize, images }),
+    };
+  });
 }
 
 /** Lo que se enviaría con este texto, para calcular cuánto cuesta antes de hacerlo. */
@@ -666,8 +755,7 @@ export function planCalls(
   previous: Turn[],
   question: string,
 ): PlannedCall[] {
-  return models.flatMap(({ contextSize, images, price }) => {
-    const composed = composeContext({ ...material, previous, question, contextSize, images });
+  return composeAll(models, material, previous, question).flatMap(({ active: { price }, composed }) => {
     if (!composed.fits) return [];
     return [{ sent: sentTokens(composed.report), answerTokens: composed.report.answerTokens, price }];
   });
