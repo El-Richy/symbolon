@@ -15,6 +15,7 @@ import {
   whyNotAdd,
   type Project,
   type ProjectFile,
+  type Reading,
 } from '../core/project';
 import type { ReadFile } from '../files/read';
 import { isBusy, requestsOf, updateRequest, type Answer, type Turn } from '../core/turn';
@@ -100,7 +101,10 @@ interface ChatState {
   open: (conversationId: string) => Promise<void>;
   /** Devuelve su id. */
   createProject: (name: string) => string;
-  editProject: (projectId: string, change: Partial<Pick<Project, 'name' | 'instructions'>>) => void;
+  editProject: (
+    projectId: string,
+    change: Partial<Pick<Project, 'name' | 'instructions' | 'reading'>>,
+  ) => void;
   /** Lee los archivos de un proyecto. Hasta entonces no se puede preguntar en él. */
   openProject: (projectId: string) => Promise<void>;
   /** Devuelve por qué no se pudo, o `null` si se añadió. */
@@ -110,8 +114,8 @@ interface ChatState {
   remember: (memory: Pick<Memory, 'text' | 'projectId'> & { id?: string }) => string | null;
   forget: (memoryIds: string[]) => void;
   setMemoryOn: (on: boolean) => void;
-  /** Si una conversación usa la memoria. Vale desde la siguiente pregunta. */
-  setMemoryFor: (conversationId: string, on: boolean) => void;
+  /** Qué acompaña a las preguntas de una conversación. Vale desde la siguiente. */
+  setSending: (conversationId: string, change: Partial<Sending>) => void;
   /** Borra también sus recuerdos. Sus conversaciones se quedan, sin proyecto. */
   removeProject: (projectId: string) => void;
   /** Pasa una conversación a un proyecto, o a ninguno. Vale desde la siguiente pregunta. */
@@ -120,11 +124,7 @@ interface ChatState {
    * Con `null` empieza una conversación, como diga `start`. Devuelve su id, o `null` si no aceptó
    * la pregunta; en ese caso, quien llama conserva el texto.
    */
-  send: (
-    conversationId: string | null,
-    question: string,
-    start?: Partial<Pick<Conversation, 'projectId' | 'memory'>>,
-  ) => string | null;
+  send: (conversationId: string | null, question: string, start?: Partial<Place>) => string | null;
   /** Vuelve a pedir la respuesta del último turno, con el modelo activo. */
   retry: (conversationId: string) => void;
   /** Al comparar, repite una sola respuesta con su mismo modelo. Las demás siguen. */
@@ -406,6 +406,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         id: crypto.randomUUID(),
         name: name.trim().slice(0, MAX_PROJECT_NAME) || 'Proyecto',
         instructions: '',
+        reading: 'normal',
         createdAt: now,
         updatedAt: now,
       };
@@ -417,10 +418,11 @@ export const useChatStore = create<ChatState>((set, get) => {
       return project.id;
     },
 
-    editProject: (projectId, { name, instructions }) => {
+    editProject: (projectId, { name, instructions, reading }) => {
       const changed = touchProject(projectId, {
         ...(name?.trim() && { name: name.trim().slice(0, MAX_PROJECT_NAME) }),
         ...(instructions !== undefined && { instructions: instructions.trim() }),
+        ...(reading && { reading }),
       });
       if (changed) save(saveProject(changed));
     },
@@ -497,9 +499,9 @@ export const useChatStore = create<ChatState>((set, get) => {
       save(saveMemoryOn(memoryOn));
     },
 
-    setMemoryFor: (conversationId, memory) => {
-      editConversations((one) => (one.id === conversationId ? { ...one, memory } : one));
-      save(editConversation(conversationId, { memory }));
+    setSending: (conversationId, change) => {
+      editConversations((one) => (one.id === conversationId ? { ...one, ...change } : one));
+      save(editConversation(conversationId, change));
     },
 
     removeProject: (projectId) => {
@@ -518,7 +520,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       save(editConversation(conversationId, { projectId }));
     },
 
-    send: (conversationId, text, { projectId = null, memory = true } = {}) => {
+    send: (conversationId, text, { projectId = null, memory = true, files = true } = {}) => {
       const question = text.trim();
       if (!question) return null;
       const { conversations, turns } = get();
@@ -528,7 +530,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       if (!previous || (conversationId !== null && !existing)) return null;
       const models = modelsToAsk(get());
       if (models.length === 0 || isBusy(previous) || !online()) return null;
-      const where = existing ?? { projectId, memory };
+      const where = existing ?? { projectId, memory, files };
       const calls = plan(models, previous, question, where);
       if (!calls) return null;
 
@@ -542,6 +544,7 @@ export const useChatStore = create<ChatState>((set, get) => {
             updatedAt: now,
             projectId,
             memory,
+            files,
           };
       const answers = calls.map(({ answer }) => answer);
       const turn: Turn = {
@@ -718,23 +721,28 @@ export interface Material {
   instructions: string;
   memories: Memory[];
   files: ProjectFile[];
+  reading: Reading;
 }
 
+/** Lo que se puede dejar de enviar en una conversación. */
+export type Sending = Pick<Conversation, 'memory' | 'files'>;
+
 /** Lo que hay que saber de una conversación para reunir su material. */
-type Place = Pick<Conversation, 'projectId' | 'memory'>;
+type Place = Pick<Conversation, 'projectId'> & Sending;
 
 /** El de un proyecto suma lo suyo a lo general. Es `null` si sus archivos aún no se han leído. */
 export function materialFor(
   state: Pick<ChatState, 'instructions' | 'projects' | 'files' | 'memories' | 'memoryOn'>,
-  { projectId, memory }: Place,
+  { projectId, memory, files: withFiles }: Place,
 ): Material | null {
   const project = state.projects.find(({ id }) => id === projectId);
-  const files = project ? state.files[project.id] : NO_FILES;
+  const files = project && withFiles ? state.files[project.id] : NO_FILES;
   if (!files) return null;
   return {
     instructions: joinInstructions(state.instructions, project?.instructions),
     memories: state.memoryOn && memory ? memoriesFor(state.memories, projectId) : NO_MEMORIES,
     files,
+    reading: project?.reading ?? 'normal',
   };
 }
 

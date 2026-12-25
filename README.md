@@ -47,7 +47,14 @@ Los tokens son una **estimación**, porque cada modelo cuenta a su manera. Tira 
 
 Un proyecto junta conversaciones que comparten instrucciones y archivos. Los archivos se leen en tu navegador y van con cada pregunta, no con el mensaje en que los subiste. Por eso no desaparecen cuando la conversación se alarga y empieza a recortarse.
 
-Si caben, van enteros. Si no, Symbolon los parte en fragmentos de unos párrafos y envía los que comparten palabras con tu pregunta, hasta 16.000 tokens. Usa BM25, el método clásico de los buscadores: una palabra cuenta más cuanto más rara es. No cuesta otra llamada, pero busca palabras y no significados: si preguntas por «coche», no encuentra «automóvil».
+Si caben, van enteros. Si no, Symbolon los parte en fragmentos de unos párrafos y envía los que comparten palabras con tu pregunta. Usa BM25, el método clásico de los buscadores: una palabra cuenta más cuanto más rara es. No cuesta otra llamada, pero busca palabras y no significados: si preguntas por «coche», no encuentra «automóvil».
+
+En cada proyecto eliges cuánto leer:
+
+- **Normal:** hasta 16.000 tokens en cada pregunta.
+- **Amplio:** hasta la mitad de lo que admite el modelo, para que un documento largo entre entero. No viene puesto porque se paga en cada pregunta: en un modelo de un millón de tokens a 3 dólares el millón, llenar esa mitad cuesta 1,50. Con uno pequeño no cambia nada.
+
+En los dos casos ves cuánto puede costar antes de enviar, si el proveedor publica el precio. Y si una conversación no necesita los archivos, los apagas en ella con **Qué se envía**, el botón de arriba. Las instrucciones del proyecto siguen yendo, y lo que ya se dijo sobre los archivos, también.
 
 Cuando un modelo no leyó un archivo entero, se dice junto a la respuesta. En **Qué vio** está qué parte entró de cada uno y el texto exacto.
 
@@ -62,7 +69,7 @@ En **Memoria** escribes cosas sobre ti que sirven en cualquier conversación, co
 
 - Van todos mientras quepan en 600 tokens, y como mucho en una décima parte del modelo. No se filtran por palabras, porque «¿cómo instalo un editor?» no menciona Linux. Solo si no caben van primero los que comparten palabras con la pregunta, y luego los más recientes.
 - Un recuerdo puede valer en todas partes o solo en un proyecto. Al borrar el proyecto, se borran los suyos.
-- Se apaga en una conversación con el botón de arriba, o en todas desde **Memoria**.
+- Se apaga en una conversación con **Qué se envía**, el botón de arriba, o en todas desde **Memoria**.
 - Al comparar, todos los modelos reciben los mismos.
 - Hasta 100 recuerdos de 200 caracteres. Le llegan al proveedor de cada modelo que uses: no escribas claves.
 - Si borras uno, deja de enviarse, pero las respuestas que ya lo usaron lo siguen enseñando.

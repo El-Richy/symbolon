@@ -22,9 +22,9 @@ test('un precio desconocido no cuenta como gratis', () => {
 
 test.each([
   [0, 'gratis'],
-  [0.00123, 'US$ 0,0012'],
-  [0.05, 'US$ 0,05'],
-  [1.234, 'US$ 1,2'],
+  [0.00123, 'US$\u00a00,0012'],
+  [0.05, 'US$\u00a00,05'],
+  [1.234, 'US$\u00a01,2'],
 ])('%s se escribe %s', (cost, text) => {
   expect(formatCost(cost)).toBe(text);
 });

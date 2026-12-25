@@ -1,4 +1,5 @@
 import { fold } from './conversation';
+import { estimateTokens } from './tokens';
 
 /** Un texto donde buscar. */
 export interface Source {
@@ -50,6 +51,8 @@ interface Indexed extends Passage<Source> {
   /** Cuántas veces sale cada palabra. */
   words: Map<string, number>;
   length: number;
+  /** Lo que ocupa, cuando ya se contó. */
+  tokens?: number;
 }
 
 /** Un archivo no cambia, así que basta con prepararlo una vez. */
@@ -68,6 +71,15 @@ function passagesOf<T extends Source>(file: T): (Indexed & Passage<T>)[] {
     indexed.set(file, passages);
   }
   return passages as (Indexed & Passage<T>)[];
+}
+
+/**
+ * Lo que ocupa un fragmento. Se cuenta una sola vez: leyendo mucho de un documento largo son miles,
+ * y el costo se calcula mientras se escribe.
+ */
+export function passageTokens<T extends Source>({ file, index }: Passage<T>): number {
+  const passage = passagesOf(file)[index]!;
+  return (passage.tokens ??= estimateTokens(file.content.slice(...passage.range)));
 }
 
 /** Lo que pesa la pregunta anterior: «¿y el segundo?» no se entiende sin ella. */

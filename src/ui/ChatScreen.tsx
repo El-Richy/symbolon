@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
-import { availableModels, materialFor, modelsToAsk, planCalls, useChatStore } from '../chat/store';
+import {
+  availableModels,
+  materialFor,
+  modelsToAsk,
+  planCalls,
+  useChatStore,
+  type Sending,
+} from '../chat/store';
 import { estimateCost, formatCost, type PlannedCall } from '../core/cost';
+import { NO_FILES } from '../core/files';
 import { formatCount } from '../core/format';
 import { memoriesFor } from '../core/memory';
 import { shortModelName } from '../core/model-name';
@@ -11,12 +19,14 @@ import { Stage } from './bolo/Stage';
 import { Coin } from './Coin';
 import { Composer } from './Composer';
 import { ConnectionLink } from './ConnectionLink';
-import { CompareIcon, MemoryIcon, MenuIcon, NewIcon, ProjectIcon } from './icons';
+import { CompareIcon, MenuIcon, NewIcon, ProjectIcon } from './icons';
 import { NotFound } from './NotFound';
+import { SendingPanel } from './SendingPanel';
 import { TurnView } from './TurnView';
 import { useReturn } from './useReturn';
 
 const NO_TURNS: Turn[] = [];
+const ALL: Sending = { memory: true, files: true };
 
 /** Lo que oye quien usa un lector de pantalla. Un fallo ya se anuncia donde ocurre. */
 const ANNOUNCEMENTS: Partial<Record<Phase, string>> = {
@@ -44,11 +54,11 @@ export function ChatScreen() {
   const files = useChatStore((state) => state.files);
   const memories = useChatStore((state) => state.memories);
   const memoryOn = useChatStore((state) => state.memoryOn);
-  /** La conversación que se va a empezar sin memoria. Se identifica como su borrador. */
-  const [withoutMemory, setWithoutMemory] = useState<string | null>(null);
+  /** Lo elegido para la conversación que se va a empezar. Se identifica como su borrador. */
+  const [chosenFor, setChosenFor] = useState<{ draftKey: string; sending: Sending } | null>(null);
   const saved = useChatStore((state) => (id === null ? NO_TURNS : state.turns[id]));
   const mascot = useAppearance((state) => state.mascot);
-  const { open, openProject, send, cancel, setComparison, setMemoryFor } = useChatStore.getState();
+  const { open, openProject, send, cancel, setComparison, setSending } = useChatStore.getState();
 
   const loaded = saved !== undefined;
   const exists = id === null ? projectId === null || project !== undefined : title !== undefined;
@@ -92,10 +102,15 @@ export function ChatScreen() {
   }, [exists, connected]);
 
   const draftKey = id ?? project?.id ?? 'new';
-  const memory = conversation?.memory ?? withoutMemory !== draftKey;
+  const sending = conversation ?? (chosenFor?.draftKey === draftKey ? chosenFor.sending : ALL);
+  const { memory, files: withFiles } = sending;
   const material = useMemo(
-    () => materialFor({ instructions, projects, files, memories, memoryOn }, { projectId, memory }),
-    [instructions, projects, files, memories, memoryOn, projectId, memory],
+    () =>
+      materialFor(
+        { instructions, projects, files, memories, memoryOn },
+        { projectId, memory, files: withFiles },
+      ),
+    [instructions, projects, files, memories, memoryOn, projectId, memory, withFiles],
   );
   const busy = !loaded || !material || isBusy(turns);
   const models = useMemo(() => modelsToAsk({ connections, comparison }), [connections, comparison]);
@@ -109,9 +124,9 @@ export function ChatScreen() {
   if (!connected) return <Navigate to="/conexion" replace />;
 
   const handleSend = (question: string) => {
-    const conversationId = send(id, question, { projectId, memory });
+    const conversationId = send(id, question, { projectId, memory, files: withFiles });
     if (conversationId !== null && id === null) {
-      setWithoutMemory(null); // La siguiente empieza otra vez con memoria.
+      setChosenFor(null); // La siguiente empieza otra vez con todo.
       void navigate(`/c/${conversationId}`);
     }
     return conversationId !== null;
@@ -126,7 +141,8 @@ export function ChatScreen() {
       : (last?.answers.find(({ status }) => status === 'streaming') ?? chosen);
   const streaming = last ? requestsOf(last).filter(({ status }) => status === 'streaming') : [];
   const comparing = models.length > 1;
-  const fileCount = material?.files.length ?? 0;
+  const projectFiles = (project && files[project.id]) ?? NO_FILES;
+  const memoryCount = memoryOn ? memoriesFor(memories, projectId).length : 0;
   const newPath = project ? `/p/${project.id}/nueva` : '/';
   const canCompare = availableModels({ connections, comparison }).length > 1;
 
@@ -153,20 +169,17 @@ export function ChatScreen() {
           <span className="truncate">{shortModelName(model)}</span>
           {comparing && <span className="shrink-0 whitespace-pre"> + {models.length - 1}</span>}
         </ConnectionLink>
-        {memoryOn && memoriesFor(memories, projectId).length > 0 && (
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Usar la memoria en esta conversación"
-            aria-pressed={memory}
-            title={memory ? 'Usa la memoria. Apagarla aquí' : 'No usa la memoria. Encenderla aquí'}
-            onClick={() => {
-              if (id !== null) setMemoryFor(id, !memory);
-              else setWithoutMemory(memory ? draftKey : null);
+        {(memoryCount > 0 || projectFiles.length > 0) && (
+          <SendingPanel
+            sending={sending}
+            onChange={(change) => {
+              if (id !== null) setSending(id, change);
+              else setChosenFor({ draftKey, sending: { memory, files: withFiles, ...change } });
             }}
-          >
-            <MemoryIcon off={!memory} />
-          </button>
+            memories={memoryCount}
+            files={projectFiles.length}
+            fileTokens={projectFiles.reduce((sum, { tokens }) => sum + tokens, 0)}
+          />
         )}
         <Link to={newPath} className="icon-button md:hidden" aria-label="Nueva conversación">
           <NewIcon />
@@ -188,7 +201,8 @@ export function ChatScreen() {
           {project && (
             <p className="max-w-80 text-muted">
               En {project.name}
-              {fileCount > 0 && `, con ${fileCount === 1 ? 'un archivo' : `${fileCount} archivos`}`}
+              {projectFiles.length > 0 &&
+                (withFiles ? `, con ${filesLabel(projectFiles.length)}` : ', sin sus archivos')}
             </p>
           )}
         </div>
@@ -201,7 +215,7 @@ export function ChatScreen() {
           key={draftKey}
           draftKey={draftKey}
           busy={busy}
-          describe={(comparing || fileCount > 0) && !busy ? describe : undefined}
+          describe={!busy && (comparing || material.files.length > 0) ? describe : undefined}
           before={
             canCompare ? (
               <button
@@ -226,6 +240,8 @@ export function ChatScreen() {
     </main>
   );
 }
+
+const filesLabel = (count: number) => (count === 1 ? 'un archivo' : `${count} archivos`);
 
 /** Lo que se va a gastar, antes de enviar. */
 function describeCost(calls: PlannedCall[], models: number, text: string): string {

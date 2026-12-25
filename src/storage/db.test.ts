@@ -24,7 +24,9 @@ test('una base de una versión anterior se actualiza sin perder nada', async () 
   old.close();
 
   expect(await listConnections()).toEqual([{ ...saved, contextSize: 8_192, price: null, images: null }]);
-  expect(await listConversations()).toEqual([{ ...conversation, projectId: null, memory: true }]);
+  expect(await listConversations()).toEqual([
+    { ...conversation, projectId: null, memory: true, files: true },
+  ]);
   expect(await loadTurns('c1')).toMatchObject([{ id: 't1', question: 'Pregunta vieja' }]);
   expect(await loadInstructions()).toBe('');
   expect(await listProjects()).toEqual([]);

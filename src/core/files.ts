@@ -1,6 +1,5 @@
-import { openingPassages, searchPassages, type Passage, type Range } from './passages';
-import type { ProjectFile } from './project';
-import { estimateTokens } from './tokens';
+import { openingPassages, passageTokens, searchPassages, type Passage, type Range } from './passages';
+import type { ProjectFile, Reading } from './project';
 
 export const NO_FILES: ProjectFile[] = [];
 
@@ -25,19 +24,33 @@ export interface SentFile {
   ranges: Range[];
 }
 
+/** Tope de tokens de archivos por pregunta, si no se pide leer más. */
+export const NORMAL_FILES_TOKENS = 16_000;
+
 /**
- * Tope de tokens de archivos por pregunta. Aunque quepan más, se pagan en cada mensaje, y a un
- * modelo le cuesta más encontrar un dato entre mucho texto que entre poco.
+ * El tope con un modelo de ese tamaño. Aunque quepan más, se pagan en cada mensaje, y a un modelo le
+ * cuesta más encontrar un dato entre mucho texto que entre poco. Por eso no sube solo con el modelo:
+ * en uno de un millón de tokens, cada pregunta costaría más de un dólar sin que nadie lo pidiera.
  */
-export const MAX_FILES_TOKENS = 16_000;
+export function filesLimit(reading: Reading, contextSize: number): number {
+  // En un modelo pequeño, la mitad sería menos que lo normal.
+  return reading === 'wide'
+    ? Math.max(NORMAL_FILES_TOKENS, Math.floor(contextSize / 2))
+    : NORMAL_FILES_TOKENS;
+}
 
 /** Lo que ocupan, por archivo, su nombre, sus marcas y la nota de cabecera. */
 const FILE_OVERHEAD = 85;
 /** Lo que ocupa la marca de lo que se saltó. */
 const GAP_TOKENS = 5;
 
+/** Lo que ocupan enteros. */
+export function wholeTokens(files: ProjectFile[]): number {
+  return files.reduce((sum, { tokens }) => sum + tokens + FILE_OVERHEAD, 0);
+}
+
 interface PickInput {
-  /** Tokens libres para archivos. */
+  /** Tokens libres para archivos, sin pasar del tope. */
   room: number;
   question: string;
   previousQuestion?: string | undefined;
@@ -47,7 +60,7 @@ interface PickInput {
 /** Decide qué entra de cada archivo. Devuelve uno por archivo, en el mismo orden. */
 export function pickFiles(files: ProjectFile[], input: PickInput): SentFile[] {
   const picked = new Map<ProjectFile, SentFile>();
-  let left = Math.min(input.room, MAX_FILES_TOKENS);
+  let left = input.room;
 
   for (const file of files.filter(({ kind }) => kind === 'image')) {
     const tokens = file.tokens + FILE_OVERHEAD;
@@ -61,8 +74,7 @@ export function pickFiles(files: ProjectFile[], input: PickInput): SentFile[] {
   }
 
   const texts = files.filter(({ kind }) => kind === 'text');
-  const total = texts.reduce((sum, { tokens }) => sum + tokens + FILE_OVERHEAD, 0);
-  if (total <= left) {
+  if (wholeTokens(texts) <= left) {
     for (const file of texts) {
       picked.set(file, sent(file, 'whole', file.tokens + FILE_OVERHEAD, [[0, file.content.length]]));
     }
@@ -78,13 +90,18 @@ function pickPassages(files: ProjectFile[], room: number, { question, previousQu
   const chosen = new Map<ProjectFile, { passages: Passage<ProjectFile>[]; tokens: number }>();
   let left = room;
   for (const passage of candidates) {
-    const { file, range } = passage;
-    const entry = chosen.get(file) ?? { passages: [], tokens: FILE_OVERHEAD };
-    const cost = estimateTokens(file.content.slice(...range)) + GAP_TOKENS;
-    const extra = chosen.has(file) ? cost : cost + FILE_OVERHEAD;
+    const { file } = passage;
+    const entry = chosen.get(file);
+    const cost = passageTokens(passage) + GAP_TOKENS;
+    const extra = entry ? cost : cost + FILE_OVERHEAD;
     if (extra > left) break;
     left -= extra;
-    chosen.set(file, { passages: [...entry.passages, passage], tokens: entry.tokens + cost });
+    if (entry) {
+      entry.passages.push(passage);
+      entry.tokens += cost;
+    } else {
+      chosen.set(file, { passages: [passage], tokens: extra });
+    }
   }
   return files.map((file): [ProjectFile, SentFile] => {
     const entry = chosen.get(file);

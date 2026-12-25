@@ -1,9 +1,18 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useId, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useChatStore } from '../chat/store';
-import { MAX_FILES_TOKENS, NO_FILES } from '../core/files';
+import { useChatStore, type ActiveModel } from '../chat/store';
+import { answerRoom } from '../core/context';
+import { costOf, formatCost } from '../core/cost';
+import { filesLimit, NORMAL_FILES_TOKENS, wholeTokens } from '../core/files';
 import { formatCount } from '../core/format';
-import { MAX_INSTRUCTIONS, MAX_PROJECT_NAME, type Project, type ProjectFile } from '../core/project';
+import { shortModelName } from '../core/model-name';
+import {
+  MAX_INSTRUCTIONS,
+  MAX_PROJECT_NAME,
+  type Project,
+  type ProjectFile,
+  type Reading,
+} from '../core/project';
 import { readFile } from '../files/read';
 import { Dialog } from './Dialog';
 import { NotFound } from './NotFound';
@@ -95,7 +104,6 @@ function Files({ project }: { project: Project }) {
     setReading('');
   };
 
-  const total = (files ?? NO_FILES).reduce((sum, { tokens }) => sum + tokens, 0);
   return (
     <section className="space-y-3">
       <h2 className="font-semibold">Archivos</h2>
@@ -131,12 +139,7 @@ function Files({ project }: { project: Project }) {
         Añadir archivos
       </label>
       <p role="status" className="text-sm text-muted">
-        {reading
-          ? `Leyendo ${reading}…`
-          : total > MAX_FILES_TOKENS
-            ? `Son unos ${formatCount(total)} tokens. En cada pregunta entran solo los fragmentos que comparten palabras con ella, hasta ${formatCount(MAX_FILES_TOKENS)}.`
-            : total > 0 &&
-              `Son unos ${formatCount(total)} tokens, que van en cada pregunta si caben en el modelo.`}
+        {reading && `Leyendo ${reading}…`}
       </p>
       {acceptsImages === false && files?.some(({ kind }) => kind === 'image') && (
         <p className="text-sm text-muted">El modelo que usas ahora no admite imágenes: no las verá.</p>
@@ -150,8 +153,78 @@ function Files({ project }: { project: Project }) {
           ))}
         </div>
       )}
+      {files && files.length > 0 && <HowMuch project={project} files={files} />}
     </section>
   );
+}
+
+const READINGS: { value: Reading; label: string; hint: string }[] = [
+  {
+    value: 'normal',
+    label: 'Normal',
+    hint: `Hasta ${formatCount(NORMAL_FILES_TOKENS)} tokens en cada pregunta.`,
+  },
+  {
+    value: 'wide',
+    label: 'Amplio',
+    hint: 'Hasta la mitad de lo que admite el modelo, para que quepan enteros. Cuesta más.',
+  },
+];
+
+function HowMuch({ project, files }: { project: Project; files: ProjectFile[] }) {
+  const active = useChatStore((state) => state.connections[0]);
+  const editProject = useChatStore((state) => state.editProject);
+  const id = useId();
+  return (
+    <fieldset className="space-y-2 pt-3">
+      <legend className="float-left mb-2 w-full font-semibold">Cuánto leer de los archivos</legend>
+      {READINGS.map(({ value, label, hint }) => (
+        <label key={value} className="option clear-both py-2">
+          <input
+            type="radio"
+            name="reading"
+            aria-label={label}
+            aria-describedby={`${id}-${value}`}
+            checked={project.reading === value}
+            onChange={() => editProject(project.id, { reading: value })}
+          />
+          <span>
+            <span className="block">{label}</span>
+            <span id={`${id}-${value}`} className="block text-sm text-muted">
+              {hint}
+            </span>
+          </span>
+        </label>
+      ))}
+      <p role="status" className="text-sm text-muted">
+        {describeReading(project.reading, files, active)}
+      </p>
+    </fieldset>
+  );
+}
+
+/** Lo que supone en cada pregunta, con el modelo que se usa ahora. */
+function describeReading(reading: Reading, files: ProjectFile[], active: ActiveModel | undefined): string {
+  const total = wholeTokens(files);
+  const own = files.reduce((sum, { tokens }) => sum + tokens, 0);
+  const sum = `Los archivos son unos ${formatCount(own)} tokens.`;
+  if (!active) return sum;
+  const { contextSize, price } = active;
+  const model = shortModelName(active.model);
+  const allowed = filesLimit(reading, contextSize);
+  const limit = Math.min(allowed, contextSize - answerRoom(contextSize));
+  const sent = Math.min(total, limit);
+  const how =
+    total <= limit
+      ? `Con ${model} van enteros en cada pregunta, si caben junto a la conversación`
+      : `Con ${model} entran en cada pregunta los fragmentos que comparten palabras con ella, hasta unos ${formatCount(limit)}`;
+  const cost =
+    price && costOf(price, sent, 0) > 0 ? `: hasta ${formatCost(costOf(price, sent, 0))} cada vez` : '';
+  const note =
+    reading === 'wide' && allowed === NORMAL_FILES_TOKENS
+      ? ` Ese modelo admite ${formatCount(contextSize)} tokens, así que Amplio no lee más que Normal.`
+      : '';
+  return `${sum} ${how}${cost}.${note}`;
 }
 
 function FileName({ file }: { file: ProjectFile }) {

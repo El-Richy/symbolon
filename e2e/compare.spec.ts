@@ -8,7 +8,7 @@ async function compare(page: Page, model: string, ...others: string[]) {
   await page.getByRole('link', { name: 'Comparar modelos' }).click();
   for (const other of others) {
     await page.getByRole('button', { name: 'Cargar modelos' }).click();
-    await expect(page.getByText('5 modelos')).toBeVisible();
+    await expect(page.getByText('6 modelos')).toBeVisible();
     await page.getByLabel('Modelo', { exact: true }).fill(other);
     await page.getByRole('button', { name: 'Añadir' }).click();
     await expect(page.getByRole('button', { name: `Quitar ${other}` })).toBeVisible();
@@ -24,7 +24,7 @@ test('pregunta a tres a la vez, y si uno falla los otros siguen', async ({ page 
   await compare(page, 'demo', 'demo-chico', 'no-existe');
   await page.getByLabel('Mensaje').fill('Hola');
   await expect(
-    page.getByText(/3 modelos · se envían unos \d+ tokens · cuesta hasta US\$ .* sin contar 2/),
+    page.getByText(/3 modelos · se envían unos \d+ tokens · cuesta hasta US\$\s.* sin contar 2/),
   ).toBeVisible();
   await page.getByLabel('Mensaje').press('Enter');
 
@@ -36,7 +36,7 @@ test('pregunta a tres a la vez, y si uno falla los otros siguen', async ({ page 
   await expect(done(page, 'demo')).toBeVisible();
 
   await reply(page, 'demo-chico').getByRole('button', { name: 'Qué vio el modelo' }).click();
-  await expect(page.getByText(/Costo aproximado: US\$ 0,0004/)).toBeVisible();
+  await expect(page.getByText(/Costo aproximado: US\$\s0,0004/)).toBeVisible();
 });
 
 test('se cancela una sin parar las demás', async ({ page }) => {

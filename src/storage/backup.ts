@@ -2,6 +2,7 @@ import type { BackupData } from '../core/backup';
 import { findSame } from '../core/memory';
 import { toConversation, toTurn, turnsOf } from './conversations';
 import { openSymbolonDb } from './db';
+import { toProject } from './projects';
 
 export async function exportEverything(): Promise<BackupData> {
   const tx = (await openSymbolonDb()).transaction([
@@ -25,7 +26,7 @@ export async function exportEverything(): Promise<BackupData> {
       ...toConversation(conversation),
       turns: (byConversation.get(conversation.id) ?? []).map(toTurn),
     })),
-    projects: projects.map((project) => ({ ...project, files: byProject.get(project.id) ?? [] })),
+    projects: projects.map((project) => ({ ...toProject(project), files: byProject.get(project.id) ?? [] })),
     memories,
   };
 }

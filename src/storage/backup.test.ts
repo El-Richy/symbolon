@@ -8,7 +8,7 @@ import { exportEverything, importEverything } from './backup';
 import { clearEverything } from './clear';
 import { addTurn, listConversations, loadTurns } from './conversations';
 import { listMemories, saveMemory } from './memories';
-import { addFile, deleteProject, listProjects, loadFiles } from './projects';
+import { addFile, deleteProject, listProjects, loadFiles, saveProject } from './projects';
 
 const conversation = (updatedAt: number, projectId: string | null = null): Conversation => ({
   id: 'c1',
@@ -17,6 +17,7 @@ const conversation = (updatedAt: number, projectId: string | null = null): Conve
   updatedAt,
   projectId,
   memory: true,
+  files: true,
 });
 const turn = (question: string): Turn => ({
   id: question,
@@ -30,6 +31,7 @@ const project = (updatedAt: number): Project => ({
   id: 'p1',
   name: 'Tesis',
   instructions: '',
+  reading: 'normal',
   createdAt: 1,
   updatedAt,
 });
@@ -111,4 +113,13 @@ test('borrar un proyecto quita sus archivos y sus recuerdos, y deja sus conversa
   expect(await listProjects()).toEqual([]);
   expect(await loadFiles('p1')).toEqual([]);
   expect(await listConversations()).toMatchObject([{ id: 'c1', projectId: null }]);
+});
+
+test('un proyecto de antes de la 1.3 lee lo normal de sus archivos', async () => {
+  const { reading, ...old } = { ...project(9), id: 'viejo' };
+  expect(reading).toBe('normal');
+  await saveProject(old as Project);
+  const find = (projects: Project[]) => projects.find(({ id }) => id === 'viejo');
+  expect(find(await listProjects())?.reading).toBe('normal');
+  expect(find((await exportEverything()).projects)?.reading).toBe('normal');
 });

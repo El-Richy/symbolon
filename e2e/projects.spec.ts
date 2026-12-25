@@ -76,6 +76,54 @@ test('lee PDF, Word, texto e imágenes, y va con cada pregunta lo que hace falta
   await expect(image).toBeVisible();
 });
 
+async function useModel(page: Page, model: string) {
+  await page.goto('/#/conexion');
+  await page.getByRole('button', { name: 'Cargar modelos' }).click();
+  await expect(page.getByText('6 modelos')).toBeVisible();
+  await page.getByLabel('Modelo', { exact: true }).fill(model);
+  await page.getByRole('button', { name: 'Empezar' }).click();
+}
+
+test('en Amplio un documento largo entra entero, y se puede apagar en una conversación', async ({ page }) => {
+  await connect(page);
+  await useModel(page, 'demo-grande');
+  await newProject(page, 'Taller');
+  await page.getByLabel('Añadir archivos').setInputFiles(manual);
+  await expect(
+    page.getByText(/Con demo-grande entran .* hasta unos 16.000: hasta US\$\s0,048/),
+  ).toBeVisible();
+  await page.getByRole('radio', { name: 'Amplio' }).check();
+  await expect(page.getByText(/Con demo-grande van enteros en cada pregunta/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Amplio' })).toBeChecked();
+
+  await page.getByRole('link', { name: 'Conversar en este proyecto' }).click();
+  await page.getByLabel('Mensaje').fill('¿Cuánto dura la garantía?');
+  await expect(page.getByText(/Se envían unos .* tokens · cuesta hasta US\$\s0,\d+/)).toBeVisible();
+  const whole = await send(page, '¿Cuánto dura la garantía?');
+  expect(whole).toContain('Página 0.');
+  expect(whole).toContain('Página 79.');
+  expect(whole).toContain('dos años');
+  await expect(replyEnd(page)).toBeVisible();
+  await expect(page.getByText('leyó solo algunas partes')).toHaveCount(0);
+
+  // La conversación sigue sin archivos, también después de recargar.
+  await page.getByRole('button', { name: 'Qué se envía' }).click();
+  await page.getByRole('checkbox', { name: 'Archivos' }).uncheck();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Qué se envía: sin archivos' })).toBeVisible();
+  const without = await send(page, '¿Y sin ellos?');
+  expect(without).not.toContain('dos años');
+  expect(without).toContain('¿Cuánto dura la garantía?');
+  await expect(replyEnd(page)).toHaveCount(2);
+
+  // Las demás los siguen usando.
+  await page.getByRole('link', { name: 'Proyecto Taller' }).click();
+  await page.getByRole('link', { name: 'Conversar en este proyecto' }).click();
+  await expect(page.getByText('En Taller, con un archivo')).toBeVisible();
+  expect(await send(page, 'Hola')).toContain('dos años');
+});
+
 test('explica por qué no se pudo leer un archivo, y añade los demás', async ({ page }) => {
   await connect(page);
   await newProject(page, 'Taller');
@@ -95,11 +143,7 @@ test('explica por qué no se pudo leer un archivo, y añade los demás', async (
 
 test('avisa de que el modelo no admite imágenes, y no las manda', async ({ page }) => {
   await connect(page);
-  await page.getByRole('link', { name: 'demo', exact: true }).click();
-  await page.getByRole('button', { name: 'Cargar modelos' }).click();
-  await expect(page.getByText('5 modelos')).toBeVisible();
-  await page.getByLabel('Modelo', { exact: true }).fill('demo-chico');
-  await page.getByRole('button', { name: 'Empezar' }).click();
+  await useModel(page, 'demo-chico');
   const photo = await page.screenshot();
   await newProject(page, 'Fotos');
   await page.getByLabel('Añadir archivos').setInputFiles(text('foto.png', photo));
@@ -160,6 +204,10 @@ for (const scheme of ['light', 'dark'] as const) {
     await check();
     await page.getByRole('link', { name: 'Conversar en este proyecto' }).click();
     await check();
+    await page.getByRole('button', { name: 'Qué se envía' }).click();
+    await expect(page.getByRole('checkbox', { name: 'Archivos' })).toBeInViewport({ ratio: 1 });
+    await check();
+    await page.keyboard.press('Escape');
     await page.getByRole('link', { name: 'Conversaciones' }).click();
     await expect(page.getByRole('link', { name: 'Taller' })).toBeVisible();
     await check();

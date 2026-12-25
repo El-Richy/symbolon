@@ -29,7 +29,8 @@ export function toTurn({ id, question, answers, chosenId, summary, includeOthers
 }
 
 export function toConversation(saved: Conversation): Conversation {
-  return { ...saved, projectId: saved.projectId ?? null, memory: saved.memory ?? true };
+  const { projectId, memory, files } = saved;
+  return { ...saved, projectId: projectId ?? null, memory: memory ?? true, files: files ?? true };
 }
 
 export async function listConversations(): Promise<Conversation[]> {
@@ -60,10 +61,10 @@ export async function updateTurn(conversationId: string, position: number, turn:
   await tx.done;
 }
 
-/** Cambia el título, el proyecto o si usa la memoria. */
+/** Cambia el título, el proyecto o qué se envía con sus preguntas. */
 export async function editConversation(
   id: string,
-  change: Partial<Pick<Conversation, 'title' | 'projectId' | 'memory'>>,
+  change: Partial<Pick<Conversation, 'title' | 'projectId' | 'memory' | 'files'>>,
 ): Promise<void> {
   const tx = (await openSymbolonDb()).transaction('conversations', 'readwrite');
   const saved = await tx.store.get(id);

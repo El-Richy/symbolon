@@ -1,8 +1,13 @@
 import type { Project, ProjectFile } from '../core/project';
 import { openSymbolonDb } from './db';
 
+/** A lo guardado antes de la 1.3 le falta cuánto leer. */
+export function toProject(saved: Project): Project {
+  return { ...saved, reading: saved.reading ?? 'normal' };
+}
+
 export async function listProjects(): Promise<Project[]> {
-  return (await openSymbolonDb()).getAll('projects');
+  return (await (await openSymbolonDb()).getAll('projects')).map(toProject);
 }
 
 export async function saveProject(project: Project): Promise<void> {

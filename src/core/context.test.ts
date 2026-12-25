@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { MAX_FILES_TOKENS } from './files';
+import { NORMAL_FILES_TOKENS } from './files';
 import { composeContext, messagesOf, partsOf, sentTokens, type ContextInput } from './context';
 import type { ProjectFile } from './project';
 import { estimateTokens } from './tokens';
@@ -191,8 +191,40 @@ test('los archivos tienen un tope aunque quepan más: se pagan en cada mensaje',
   const files = [longFile, textFile('otro', longFile.content), textFile('tercero', longFile.content)];
   const { report } = compose({ question: 'resúmelo', files, contextSize: 1_000_000 });
   const total = report.files.reduce((sum, { tokens }) => sum + tokens, 0);
-  expect(total).toBeGreaterThan(MAX_FILES_TOKENS / 2);
-  expect(total).toBeLessThanOrEqual(MAX_FILES_TOKENS);
+  expect(total).toBeGreaterThan(NORMAL_FILES_TOKENS / 2);
+  expect(total).toBeLessThanOrEqual(NORMAL_FILES_TOKENS);
+});
+
+const filesTokens = (input: Partial<ContextInput>) =>
+  compose(input).report.files.reduce((sum, { tokens }) => sum + tokens, 0);
+
+test('en amplio, un documento largo entra entero si ocupa menos de la mitad del modelo', () => {
+  const book = textFile('libro', longFile.content.repeat(2));
+  const input = { question: '¿la clave del wifi?', files: [book], contextSize: 128_000 };
+  expect(book.tokens).toBeGreaterThan(NORMAL_FILES_TOKENS);
+  expect(statuses(input)).toEqual(['partial']);
+  expect(statuses({ ...input, reading: 'wide' })).toEqual(['whole']);
+  expect(sentText({ ...input, reading: 'wide' })).toContain(book.content.trim());
+});
+
+test('en amplio hay un tope, la mitad del modelo, y deja sitio a la conversación', () => {
+  const files = [textFile('libro', longFile.content.repeat(40))];
+  const input = { question: 'resúmelo', files, contextSize: 128_000, reading: 'wide' as const };
+  expect(files[0]!.tokens).toBeGreaterThan(128_000);
+  expect(filesTokens(input)).toBeGreaterThan(60_000);
+  expect(filesTokens(input)).toBeLessThanOrEqual(64_000);
+  const previous = Array.from({ length: 60 }, (_, index) => filler(`t${index}`, 900));
+  const { report } = compose({ ...input, previous });
+  expect(report.omitted).toEqual([]);
+  expect(sentTokens(report)).toBeLessThanOrEqual(128_000 - report.answerTokens);
+});
+
+test('en un modelo pequeño, amplio nunca lee menos que normal', () => {
+  const files = [textFile('libro', longFile.content.repeat(4))];
+  for (const contextSize of [4_000, 8_192, 24_000, 32_768]) {
+    const input = { question: 'resúmelo', files, contextSize };
+    expect(filesTokens({ ...input, reading: 'wide' })).toBeGreaterThanOrEqual(filesTokens(input));
+  }
 });
 
 test('dice qué archivos no entraron y por qué', () => {

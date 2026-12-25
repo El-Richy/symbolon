@@ -8,6 +8,7 @@ const conversation = (title: string, updatedAt = 0): Conversation => ({
   updatedAt,
   projectId: null,
   memory: true,
+  files: true,
 });
 
 test('el título sale de la pregunta, en una línea y sin partir palabras', () => {

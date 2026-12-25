@@ -8,6 +8,7 @@ const conversation: FullConversation = {
   updatedAt: 2,
   projectId: null,
   memory: true,
+  files: true,
   turns: [
     {
       id: 't1',
@@ -37,6 +38,7 @@ const project: FullProject = {
   id: 'p1',
   name: 'Tesis',
   instructions: 'Cita la página.',
+  reading: 'wide',
   createdAt: 1,
   updatedAt: 2,
   files: [
@@ -54,7 +56,7 @@ const project: FullProject = {
 };
 const memory = { id: 'm1', text: 'Uso Linux', projectId: 'p1', createdAt: 1, updatedAt: 2 };
 const data = {
-  conversations: [{ ...conversation, projectId: 'p1', memory: false }],
+  conversations: [{ ...conversation, projectId: 'p1', memory: false, files: false }],
   projects: [project],
   memories: [memory],
 };
@@ -83,17 +85,25 @@ test('una copia de la 1.0, sin precios, resumen, proyectos ni memoria, se sigue 
     Reflect.deleteProperty(copy.turns[0]!.answers[0]!, 'price');
     Reflect.deleteProperty(copy, 'projectId');
     Reflect.deleteProperty(copy, 'memory');
+    Reflect.deleteProperty(copy, 'files');
   }).replace(',"projects":[],"memories":[]', '');
   expect(text).not.toContain('memor');
   expect(readBackup(text)).toEqual({
     ...empty,
-    conversations: [expect.objectContaining({ projectId: null, memory: true })],
+    conversations: [expect.objectContaining({ projectId: null, memory: true, files: true })],
   });
   expect(readBackup(text).conversations[0]?.turns[0]).toMatchObject({
     summary: null,
     includeOthers: false,
     answers: [{ price: null }],
   });
+});
+
+test('un proyecto de una copia anterior se lee en normal', () => {
+  const text = writeBackup({ ...empty, projects: [project] }, new Date(0));
+  const old = text.replace(',"reading":"wide"', '');
+  expect(old).not.toContain('reading');
+  expect(readBackup(old).projects[0]?.reading).toBe('normal');
 });
 
 test('una respuesta que estaba llegando se lee como interrumpida', () => {

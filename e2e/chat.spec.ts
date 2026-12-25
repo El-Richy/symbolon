@@ -15,7 +15,7 @@ test('conecta, carga modelos y chatea sin errores ni conexiones ajenas', async (
   await page.getByLabel('URL de la API').fill('http://127.0.0.1:8165/v1');
   await page.getByLabel('Clave de API').fill('sk-demo');
   await page.getByRole('button', { name: 'Cargar modelos' }).click();
-  await expect(page.getByText('5 modelos')).toBeVisible();
+  await expect(page.getByText('6 modelos')).toBeVisible();
   await page.getByLabel('Modelo', { exact: true }).fill('demo');
   await page.getByRole('button', { name: 'Empezar' }).click();
 

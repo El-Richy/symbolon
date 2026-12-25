@@ -21,8 +21,8 @@ async function send(page: Page, question: string) {
 test('lo que recuerda va en otra conversación, y «Qué vio» lo enseña', async ({ page }) => {
   await connect(page);
   // Sin recuerdos no hay nada que apagar.
-  const toggle = page.getByRole('button', { name: 'Usar la memoria en esta conversación' });
-  await expect(toggle).toHaveCount(0);
+  const button = page.getByRole('button', { name: 'Qué se envía' });
+  await expect(button).toHaveCount(0);
   await remember(page, 'Uso Linux Mint');
   await page.reload();
   await page.getByRole('link', { name: 'Volver al chat' }).click();
@@ -33,13 +33,19 @@ test('lo que recuerda va en otra conversación, y «Qué vio» lo enseña', asyn
 
   // Apagarla vale solo para una conversación, y se recuerda.
   await page.getByRole('link', { name: 'Nueva conversación' }).first().click();
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await button.click();
+  // Fuera de un proyecto no hay archivos que apagar.
+  await expect(page.getByRole('checkbox')).toHaveCount(1);
+  await page.getByRole('checkbox', { name: 'Memoria' }).uncheck();
+  await page.keyboard.press('Escape');
+  const off = page.getByRole('button', { name: 'Qué se envía: sin memoria' });
+  await expect(off).toBeFocused();
   expect(await send(page, 'Sin memoria')).not.toContain('Linux');
   await page.reload();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(off).toBeVisible();
   await page.getByRole('link', { name: 'Nueva conversación' }).first().click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(button).toBeVisible();
+  await expect(off).toHaveCount(0);
 });
 
 test('edita, avisa de los repetidos, borra y apaga toda la memoria', async ({ page }) => {
@@ -112,7 +118,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await check();
     await page.keyboard.press('Escape');
     await page.getByRole('link', { name: 'Volver al chat' }).click();
-    await page.getByRole('button', { name: 'Usar la memoria en esta conversación' }).click();
+    await page.getByRole('button', { name: 'Qué se envía' }).click();
+    await expect(page.getByRole('checkbox', { name: 'Memoria' })).toBeInViewport({ ratio: 1 });
+    await check();
+    await page.getByRole('checkbox', { name: 'Memoria' }).uncheck();
     await check();
   });
 }

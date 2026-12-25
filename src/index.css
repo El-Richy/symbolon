@@ -98,6 +98,22 @@
     @apply flex min-h-11 items-center gap-3 rounded-2xl bg-surface px-4;
   }
 
+  /* Debajo del botón que lo abre. */
+  .popover {
+    @apply w-78 max-w-[calc(100vw-1.5rem)] rounded-3xl bg-surface p-4 text-ink shadow-lg ring-1 ring-line;
+    @supports (position-area: block-end) {
+      @apply m-0 my-3;
+      inset: auto;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks: flip-inline;
+    }
+    /* Donde aún no se puede anclar, bajo la cabecera y a la derecha. */
+    @supports not (position-area: block-end) {
+      @apply m-0;
+      inset: 4.5rem 0.75rem auto auto;
+    }
+  }
+
   /* Evita que, con un diálogo abierto, se desplace la página de detrás. */
   dialog:modal {
     @apply overscroll-contain;

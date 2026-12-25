@@ -43,10 +43,15 @@ export const ProjectIcon = () => (
   </Icon>
 );
 
-export const MemoryIcon = ({ off = false }: { off?: boolean }) => (
+/** Dos interruptores, como están: a la derecha y llenos, encendidos; a la izquierda y tenues, apagados. */
+export const SendingIcon = ({ memory, files }: { memory: boolean; files: boolean }) => (
   <Icon>
-    <path d="M7 4.5h10a1 1 0 0 1 1 1V20l-6-4-6 4V5.5a1 1 0 0 1 1-1z" />
-    {off && <path d="m3.5 3.5 17 17" />}
+    {[memory, files].map((on, index) => (
+      <g key={index} transform={`translate(0 ${index * 9})`} opacity={on ? 1 : 0.45}>
+        <rect x="4" y="4" width="16" height="7" rx="3.5" />
+        <circle cx={on ? 16.5 : 7.5} cy="7.5" r="1.4" fill={on ? 'currentColor' : 'none'} />
+      </g>
+    ))}
   </Icon>
 );
 

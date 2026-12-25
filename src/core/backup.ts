@@ -64,6 +64,7 @@ function readProject(value: unknown): FullProject {
     id: projectId,
     name: string(source.name).slice(0, MAX_PROJECT_NAME),
     instructions: string(source.instructions),
+    reading: source.reading === 'wide' ? 'wide' : 'normal',
     createdAt: time(source.createdAt),
     updatedAt: time(source.updatedAt),
     files: list(source.files).map((value) => readFile(value, projectId)),
@@ -111,6 +112,7 @@ function readConversation(value: unknown): FullConversation {
     updatedAt: time(source.updatedAt),
     projectId: source.projectId == null ? null : id(source.projectId),
     memory: source.memory !== false,
+    files: source.files !== false,
     turns: list(source.turns).map(readTurn),
   };
 }

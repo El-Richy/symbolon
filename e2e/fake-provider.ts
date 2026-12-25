@@ -35,6 +35,13 @@ const MODELS: Record<string, FakeModel> = {
     inputs: ['text'],
     pricing: { prompt: '0.000001', completion: '0.000002' },
   },
+  'demo-grande': {
+    delay: 15,
+    finishReason: 'stop',
+    contextSize: 200_000,
+    inputs: ['text'],
+    pricing: { prompt: '0.000003', completion: '0.000015' },
+  },
   'demo-piensa': { delay: 100, finishReason: 'stop', reasoning: REASONING, inputs: ['text', 'image'] },
 };
 

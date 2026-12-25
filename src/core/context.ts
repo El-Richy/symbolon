@@ -1,7 +1,7 @@
 import { describeComparison, otherAnswers, usableSummary, type SentComparison } from './comparison';
-import { describeFiles, imagesOf, NO_FILES, pickFiles, type SentFile } from './files';
+import { describeFiles, filesLimit, imagesOf, NO_FILES, pickFiles, type SentFile } from './files';
 import { describeMemory, NO_MEMORIES, NO_MEMORY, pickMemories, type Memory, type SentMemory } from './memory';
-import type { ProjectFile } from './project';
+import type { ProjectFile, Reading } from './project';
 import { estimateTokens, messageTokens } from './tokens';
 import { chosenAnswer, type Turn } from './turn';
 
@@ -61,6 +61,7 @@ export interface ContextInput {
   memory?: SentMemory;
   /** Los archivos del proyecto. */
   files?: ProjectFile[];
+  reading?: Reading;
   /** Si el modelo admite imágenes, o `null` si no se sabe. */
   images?: boolean | null;
 }
@@ -77,6 +78,7 @@ export function composeContext({
   contextSize,
   memory = NO_MEMORY,
   files = NO_FILES,
+  reading = 'normal',
   images = null,
 }: ContextInput): Composed {
   const answerTokens = answerRoom(contextSize);
@@ -91,7 +93,7 @@ export function composeContext({
   // La mitad del sitio, o lo que el historial no vaya a usar si es más.
   const filesRoom = files.length > 0 ? Math.max(Math.floor(room / 2), room - historyTokens(previous)) : 0;
   const sentFiles = pickFiles(files, {
-    room: filesRoom,
+    room: Math.min(filesRoom, filesLimit(reading, contextSize)),
     question,
     previousQuestion: previous.at(-1)?.question,
     images,
@@ -111,7 +113,8 @@ export function composeContext({
   return { fits: true, messages: messagesOf(report, previous, question, files), report };
 }
 
-function answerRoom(contextSize: number): number {
+/** Sitio que se deja libre para la respuesta. */
+export function answerRoom(contextSize: number): number {
   return Math.min(MAX_ANSWER_TOKENS, Math.floor(contextSize / 4));
 }
 

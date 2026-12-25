@@ -6,7 +6,7 @@ async function connectSmall(page: Page) {
   await connect(page);
   await page.getByRole('link', { name: 'demo', exact: true }).click();
   await page.getByRole('button', { name: 'Cargar modelos' }).click();
-  await expect(page.getByText('5 modelos')).toBeVisible();
+  await expect(page.getByText('6 modelos')).toBeVisible();
   await page.getByLabel('Modelo', { exact: true }).fill('demo-chico');
   await expect(page.getByLabel('Tamaño de contexto')).toHaveValue('1000');
   await page.getByRole('button', { name: 'Empezar' }).click();

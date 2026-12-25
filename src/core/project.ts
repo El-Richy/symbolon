@@ -1,11 +1,15 @@
 import { formatCount } from './format';
 
+/** Cuánto se lee de los archivos en cada pregunta. */
+export type Reading = 'normal' | 'wide';
+
 /** Conversaciones que comparten instrucciones y archivos. */
 export interface Project {
   id: string;
   name: string;
   /** Se suman a las generales. */
   instructions: string;
+  reading: Reading;
   createdAt: number;
   updatedAt: number;
 }

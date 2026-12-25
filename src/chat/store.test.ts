@@ -466,6 +466,54 @@ test('al volver a abrir, no se pregunta en un proyecto hasta leer sus archivos',
   expect(sentMessages()[0].content).toContain('Kiwi');
 });
 
+test('los archivos se apagan en una conversación, y las instrucciones siguen', async () => {
+  const project = chat().createProject('Tesis');
+  chat().editProject(project, { instructions: 'Cita la página.' });
+  chat().addFile(project, note('Kiwi'));
+  fetchMock.mockImplementation(async () => reply('ok'));
+  const id = chat().send(null, 'hola', { projectId: project, files: false })!;
+  await settled(id);
+  expect(JSON.stringify(sentMessages())).toContain('Cita la página.');
+  expect(JSON.stringify(sentMessages())).not.toContain('Kiwi');
+
+  // Se recuerda, y sin ellos no hace falta esperar a leerlos.
+  await vi.waitFor(async () => {
+    await reopen();
+    expect(chat().conversations[0]).toMatchObject({ files: false, memory: true });
+  });
+  await chat().open(id);
+  expect(chat().files[project]).toBeUndefined();
+  ask('otra', id);
+  expect(JSON.stringify(sentMessages())).not.toContain('Kiwi');
+  await settled(id);
+
+  await chat().openProject(project);
+  chat().setSending(id, { files: true });
+  ask('¿y ahora?', id);
+  expect(JSON.stringify(sentMessages())).toContain('Kiwi');
+});
+
+test('cuánto leer es de cada proyecto, y se recuerda', async () => {
+  const long = Array.from({ length: 300 }, (_, i) => `Página ${i}. ${'Texto. '.repeat(60)}`).join('\n\n');
+  chat().connect({ ...MODEL, contextSize: 200_000 });
+  const project = chat().createProject('Tesis');
+  chat().addFile(project, { ...note(long), tokens: 60_000 });
+  fetchMock.mockImplementation(async () => reply('ok'));
+  const id = chat().send(null, '¿qué dice la página 7?', { projectId: project })!;
+  await settled(id);
+  expect(lastAnswer(id).context?.files[0]?.status).toBe('partial');
+
+  chat().editProject(project, { reading: 'wide' });
+  await vi.waitFor(async () => {
+    await reopen();
+    expect(chat().projects[0]?.reading).toBe('wide');
+  });
+  await Promise.all([chat().open(id), chat().openProject(project)]);
+  ask('¿y la 9?', id);
+  await settled(id);
+  expect(lastAnswer(id).context?.files[0]?.status).toBe('whole');
+});
+
 test('borrar un proyecto deja sus conversaciones, y una se puede mover a otro', async () => {
   const [one, two] = [chat().createProject('Uno'), chat().createProject('Dos')];
   chat().addFile(two, note('Kiwi'));
@@ -526,7 +574,7 @@ test('la memoria se apaga en una conversación o en todas', async () => {
     expect(chat().conversations[0]?.memory).toBe(false);
   });
   await chat().open(id);
-  chat().setMemoryFor(id, true);
+  chat().setSending(id, { memory: true });
   ask('otra', id);
   expect(JSON.stringify(sentMessages())).toContain('Linux');
   await settled(id);

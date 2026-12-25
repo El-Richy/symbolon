@@ -7,6 +7,8 @@ export interface Conversation {
   projectId: string | null;
   /** Si los recuerdos van con sus preguntas. */
   memory: boolean;
+  /** Si los archivos de su proyecto van con sus preguntas. */
+  files: boolean;
 }
 
 export const MAX_TITLE = 80;

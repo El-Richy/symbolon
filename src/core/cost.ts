@@ -37,6 +37,7 @@ export function estimateCost(calls: PlannedCall[]): CostEstimate {
 // Dos cifras significativas: una respuesta suele costar fracciones de centavo.
 const dollars = new Intl.NumberFormat('es', { maximumSignificantDigits: 2 });
 
+/** El espacio no se parte: el precio quedaría en dos líneas. */
 export function formatCost(cost: number): string {
-  return cost === 0 ? 'gratis' : `US$ ${dollars.format(cost)}`;
+  return cost === 0 ? 'gratis' : `US$\u00a0${dollars.format(cost)}`;
 }

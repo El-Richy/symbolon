@@ -51,6 +51,8 @@ Para cada decisión: qué opciones había, cuál elegí, por qué, y qué cambia
 - **Los archivos van delante de la conversación, no pegados a la última pregunta.** _Por qué:_ pendiente.
 - **De un documento largo entran solo los fragmentos que comparten palabras con la pregunta.** _Por qué:_ pendiente.
 - **Los archivos tienen un tope de tokens aunque quepan más.** _Por qué:_ pendiente.
+- **Leer más se elige en cada proyecto; no sube solo con el modelo.** _Por qué:_ pendiente.
+- **Los archivos se pueden apagar en una sola conversación.** _Por qué:_ pendiente.
 - **Si un archivo no se leyó entero, se dice junto a la respuesta.** _Por qué:_ pendiente.
 - **Borrar un proyecto no borra sus conversaciones.** _Por qué:_ pendiente.
 
