@@ -3,7 +3,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { messagesOf } from '../core/context';
 import type { Answer } from '../core/turn';
 import { clearEverything } from '../storage/clear';
-import { exportConversations, loadTurns } from '../storage/conversations';
+import { exportEverything } from '../storage/backup';
+import { loadTurns } from '../storage/conversations';
 import * as db from '../storage/db';
 import { useChatStore } from './store';
 
@@ -40,6 +41,7 @@ const MODEL = {
   model: 'demo',
   contextSize: 8_000,
   price: null,
+  images: null,
 };
 
 /** Simula cerrar y volver a abrir la app: memoria nueva, los mismos datos guardados. */
@@ -140,7 +142,7 @@ test('borrar una conversación mientras responde corta la petición y no deja na
   await vi.waitFor(() => expect(lastAnswer(id).text).toBe('Ho'));
   chat().remove(id);
   expect(fetchMock.mock.lastCall?.[1]?.signal?.aborted).toBe(true);
-  await vi.waitFor(async () => expect(await exportConversations()).toEqual([]));
+  await vi.waitFor(async () => expect((await exportEverything()).conversations).toEqual([]));
   expect(await loadTurns(id)).toEqual([]);
   expect(chat().turns).toEqual({});
 });
@@ -284,7 +286,13 @@ test('guarda el razonamiento, pero no se lo reenvía al modelo', async () => {
 const compare = (...models: string[]) =>
   chat().setComparison({
     on: true,
-    models: models.map((model) => ({ baseUrl: MODEL.baseUrl, model, contextSize: 8_000, price: null })),
+    models: models.map((model) => ({
+      baseUrl: MODEL.baseUrl,
+      model,
+      contextSize: 8_000,
+      price: null,
+      images: null,
+    })),
   });
 const answersOf = (id: string) => turnsOf(id).at(-1)!.answers;
 const allSettled = (id: string) =>
@@ -357,7 +365,7 @@ test('cancelar o reintentar una respuesta no toca las otras', async () => {
 test('si la pregunta no cabe en uno, no se envía a ninguno y dice en cuál', () => {
   chat().setComparison({
     on: true,
-    models: [{ baseUrl: MODEL.baseUrl, model: 'x/chico', contextSize: 1_000, price: null }],
+    models: [{ baseUrl: MODEL.baseUrl, model: 'x/chico', contextSize: 1_000, price: null, images: null }],
   });
   expect(chat().send(null, 'abc'.repeat(2_000))).toBeNull();
   expect(fetchMock).not.toHaveBeenCalled();
@@ -416,4 +424,70 @@ test('el mismo modelo en dos proveedores: cada uno con su clave, y se reintenta 
     await reopen();
     expect(chat().connections.map(({ baseUrl }) => baseUrl)).toEqual([MODEL.baseUrl, other.baseUrl]);
   });
+});
+
+const note = (content: string, name = 'notas.md') => ({ name, kind: 'text' as const, content, tokens: 20 });
+
+test('en un proyecto, cada pregunta lleva sus instrucciones y sus archivos', async () => {
+  await chat().setInstructions('Sé breve.');
+  const project = chat().createProject(' Tesis ');
+  chat().editProject(project, { instructions: 'Cita la página.' });
+  expect(chat().addFile(project, note('Mi perro se llama Kiwi.'))).toBeNull();
+  fetchMock.mockImplementation(async () => reply('ok'));
+
+  const id = chat().send(null, 'hola', project)!;
+  await settled(id);
+  expect(sentMessages()[0]).toEqual({ role: 'system', content: 'Sé breve.\n\nCita la página.' });
+  expect(sentMessages().at(-1).content).toContain('Kiwi');
+
+  // Fuera del proyecto, nada de eso.
+  await settled(ask('hola'));
+  expect(JSON.stringify(sentMessages())).not.toMatch(/Kiwi|página/);
+});
+
+test('al volver a abrir, no se pregunta en un proyecto hasta leer sus archivos', async () => {
+  const project = chat().createProject('Tesis');
+  chat().addFile(project, note('Kiwi'));
+  fetchMock.mockImplementation(async () => reply('ok'));
+  const id = chat().send(null, 'hola', project)!;
+  await settled(id);
+
+  await vi.waitFor(async () => {
+    await reopen();
+    expect(chat().conversations[0]?.projectId).toBe(project);
+  });
+  await chat().open(id);
+  expect(chat().send(id, 'otra')).toBeNull();
+  await chat().openProject(project);
+  ask('otra', id);
+  expect(sentMessages().at(-1).content).toContain('Kiwi');
+});
+
+test('borrar un proyecto deja sus conversaciones, y una se puede mover a otro', async () => {
+  const [one, two] = [chat().createProject('Uno'), chat().createProject('Dos')];
+  chat().addFile(two, note('Kiwi'));
+  fetchMock.mockImplementation(async () => reply('ok'));
+  const id = chat().send(null, 'hola', one)!;
+  await settled(id);
+  chat().removeProject(one);
+  expect(chat().projects.map(({ name }) => name)).toEqual(['Dos']);
+  expect(chat().conversations[0]?.projectId).toBeNull();
+  chat().move(id, two);
+  ask('otra', id);
+  expect(sentMessages().at(-1).content).toContain('Kiwi');
+});
+
+test('hay un tope de imágenes por proyecto', () => {
+  const project = chat().createProject('Fotos');
+  const photo = { name: 'a.png', kind: 'image' as const, content: 'data:image/jpeg;base64,AA==', tokens: 9 };
+  for (let count = 0; count < 4; count++) expect(chat().addFile(project, photo)).toBeNull();
+  expect(chat().addFile(project, photo)).toContain('4 imágenes');
+  expect(chat().addFile(project, note('cabe'))).toBeNull();
+});
+
+test('hay un tope de texto por proyecto', () => {
+  const project = chat().createProject('Libros');
+  const book = note('a'.repeat(1_000_000), 'libro.txt');
+  for (let count = 0; count < 3; count++) expect(chat().addFile(project, book)).toBeNull();
+  expect(chat().addFile(project, book)).toContain('«libro.txt»: con este');
 });

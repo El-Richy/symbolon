@@ -36,6 +36,9 @@ function describeHttp(status: number, { detail, upstream }: ErrorBody): string {
   if ([400, 413].includes(status) && /context.{0,3}(length|size|window)/i.test(detail)) {
     return `La conversación no cabe en este modelo. Pon un tamaño de contexto menor en la conexión.${reason}`;
   }
+  if ([400, 404, 415, 422].includes(status) && /\bimages?\b|vision|image_url/i.test(detail)) {
+    return `Este modelo no admite imágenes. Elige otro, o quítalas del proyecto.${reason}`;
+  }
   if (status === 429) return `El proveedor limitó las peticiones. Espera un momento y reintenta.${reason}`;
   if (upstream) {
     return (

@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent } from 'react';
 import { useChatStore } from '../chat/store';
 import { writeBackup } from '../core/backup';
-import { exportConversations } from '../storage/conversations';
+import { exportEverything } from '../storage/backup';
 import { describeStorageError } from '../storage/db';
 import { resetAppearance } from './appearance';
 import { Dialog } from './Dialog';
@@ -18,10 +18,7 @@ export function DataScreen() {
   const handleExport = async () => {
     try {
       const now = new Date();
-      download(
-        writeBackup(await exportConversations(), now),
-        `symbolon-${now.toISOString().slice(0, 10)}.json`,
-      );
+      download(writeBackup(await exportEverything(), now), `symbolon-${now.toISOString().slice(0, 10)}.json`);
       setResult({ ok: true, text: 'Copia descargada.' });
     } catch (error) {
       setResult({ ok: false, text: `No se pudo exportar. ${describeStorageError(error)}` });
@@ -33,13 +30,13 @@ export function DataScreen() {
     const file = input.files?.[0];
     if (!file) return;
     try {
-      const count = await importBackup(await file.text());
+      const { conversations, projects } = await importBackup(await file.text());
       setResult({
         ok: true,
         text:
-          count > 0
-            ? `Conversaciones importadas: ${count}.`
-            : 'No había nada nuevo: ya tienes esas conversaciones, iguales o más recientes.',
+          conversations.length + projects.length > 0
+            ? `Conversaciones importadas: ${conversations.length}. Proyectos: ${projects.length}.`
+            : 'No había nada nuevo: ya tienes lo mismo, igual o más reciente.',
       });
     } catch (error) {
       setResult({ ok: false, text: error instanceof Error ? error.message : String(error) });
@@ -72,17 +69,17 @@ export function DataScreen() {
       <section className="space-y-2">
         <h2 className="font-semibold">Exportar</h2>
         <p>
-          Un archivo con todas tus conversaciones, sin claves. Incluye lo que vio el modelo en cada respuesta,
-          también tus instrucciones.
+          Un archivo con todas tus conversaciones, y los proyectos con sus archivos, sin claves. Incluye lo
+          que vio el modelo en cada respuesta, también tus instrucciones.
         </p>
         <button type="button" className="button" onClick={() => void handleExport()}>
-          Exportar conversaciones
+          Exportar
         </button>
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Importar</h2>
         <p>
-          Añade las de una copia a las que ya tienes. Si una está en los dos sitios, queda la más reciente.
+          Añade lo de una copia a lo que ya tienes. Si algo está en los dos sitios, queda lo más reciente.
         </p>
         <input
           type="file"
@@ -94,7 +91,10 @@ export function DataScreen() {
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Borrar todo</h2>
-        <p>Borra de este navegador las conversaciones, los borradores, las instrucciones y las claves.</p>
+        <p>
+          Borra de este navegador las conversaciones, los proyectos, los borradores, las instrucciones y las
+          claves.
+        </p>
         <button type="button" className="button" onClick={() => setConfirming(true)}>
           Borrar todo…
         </button>
@@ -114,7 +114,10 @@ export function DataScreen() {
           onConfirm={() => void handleClear()}
           onClose={() => setConfirming(false)}
         >
-          <p>Se borrarán tus conversaciones, tus instrucciones y tus claves. No se puede deshacer.</p>
+          <p>
+            Se borrarán tus conversaciones, tus proyectos, tus instrucciones y tus claves. No se puede
+            deshacer.
+          </p>
         </Dialog>
       )}
     </Page>

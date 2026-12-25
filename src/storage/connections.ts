@@ -4,7 +4,11 @@ import { openSymbolonDb, type SavedConnection } from './db';
 export async function listConnections(): Promise<SavedConnection[]> {
   const saved = await (await openSymbolonDb()).getAll('connections');
   return saved
-    .map((connection) => ({ ...connection, price: connection.price ?? null }))
+    .map((connection) => ({
+      ...connection,
+      price: connection.price ?? null,
+      images: connection.images ?? null,
+    }))
     .sort((a, b) => b.usedAt - a.usedAt);
 }
 

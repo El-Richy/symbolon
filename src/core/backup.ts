@@ -1,6 +1,9 @@
 import type { ContextReport } from './context';
 import { MAX_TITLE, type Conversation } from './conversation';
 import type { Price } from './cost';
+import type { SentFile } from './files';
+import type { Range } from './passages';
+import { MAX_PROJECT_NAME, type Project, type ProjectFile } from './project';
 import { settleTurn, type Answer, type Turn, type Usage } from './turn';
 
 const FORMAT = 'symbolon-backup';
@@ -10,12 +13,22 @@ export interface FullConversation extends Conversation {
   turns: Turn[];
 }
 
+export interface FullProject extends Project {
+  files: ProjectFile[];
+}
+
+export interface BackupData {
+  conversations: FullConversation[];
+  projects: FullProject[];
+}
+
 /**
- * La copia lleva solo conversaciones: ni claves ni proveedores. Cada respuesta incluye lo
- * que vio el modelo, así que las instrucciones que se usaron van dentro.
+ * La copia lleva las conversaciones y los proyectos con sus archivos: ni claves ni proveedores.
+ * Cada respuesta incluye lo que vio el modelo, así que las instrucciones que se usaron van dentro.
  */
-export function writeBackup(conversations: FullConversation[], now: Date): string {
-  const backup = { format: FORMAT, version: VERSION, exportedAt: now.toISOString(), conversations };
+export function writeBackup({ conversations, projects }: BackupData, now: Date): string {
+  const exportedAt = now.toISOString();
+  const backup = { format: FORMAT, version: VERSION, exportedAt, conversations, projects };
   return JSON.stringify(backup, (key, value: unknown) => (key === 'baseUrl' ? undefined : value));
 }
 
@@ -23,17 +36,51 @@ export function writeBackup(conversations: FullConversation[], now: Date): strin
  * Lee una copia. El archivo puede venir de cualquiera, así que se comprueba campo por
  * campo y se descarta lo desconocido.
  */
-export function readBackup(text: string): FullConversation[] {
-  let conversations: FullConversation[];
+export function readBackup(text: string): BackupData {
   try {
     const backup = record(JSON.parse(text));
     if (backup.format !== FORMAT) throw new Error('otro formato');
     if (backup.version !== VERSION) throw new Error('otra versión');
-    conversations = list(backup.conversations).map(readConversation);
+    return {
+      conversations: list(backup.conversations).map(readConversation),
+      // Las copias de antes de la 1.2 no tienen proyectos.
+      projects: backup.projects == null ? [] : list(backup.projects).map(readProject),
+    };
   } catch (cause) {
     throw new Error('Ese archivo no es una copia válida de Symbolon. No se importó nada.', { cause });
   }
-  return conversations;
+}
+
+function readProject(value: unknown): FullProject {
+  const source = record(value);
+  const projectId = id(source.id);
+  return {
+    id: projectId,
+    name: string(source.name).slice(0, MAX_PROJECT_NAME),
+    instructions: string(source.instructions),
+    createdAt: time(source.createdAt),
+    updatedAt: time(source.updatedAt),
+    files: list(source.files).map((value) => readFile(value, projectId)),
+  };
+}
+
+/** Una imagen tiene que venir dentro: con una dirección, el proveedor iría a buscarla a un sitio ajeno. */
+const EMBEDDED_IMAGE = /^data:image\/(?:webp|jpeg|png);base64,[\w+/]+=*$/;
+
+function readFile(value: unknown, projectId: string): ProjectFile {
+  const source = record(value);
+  const kind = oneOf(['text', 'image'] as const, source.kind);
+  const content = string(source.content);
+  if (kind === 'image' && !EMBEDDED_IMAGE.test(content)) throw new Error('imagen no válida');
+  return {
+    id: id(source.id),
+    projectId,
+    name: string(source.name),
+    kind,
+    content,
+    tokens: count(source.tokens),
+    addedAt: time(source.addedAt),
+  };
 }
 
 function readConversation(value: unknown): FullConversation {
@@ -43,6 +90,7 @@ function readConversation(value: unknown): FullConversation {
     title: string(source.title).slice(0, MAX_TITLE),
     createdAt: time(source.createdAt),
     updatedAt: time(source.updatedAt),
+    projectId: source.projectId == null ? null : id(source.projectId),
     turns: list(source.turns).map(readTurn),
   };
 }
@@ -56,19 +104,17 @@ function readTurn(value: unknown): Turn {
   return settleTurn({ id: id(source.id), question: string(source.question), answers, chosenId, summary });
 }
 
-const STATUSES: Answer['status'][] = ['streaming', 'done', 'cancelled', 'failed'];
+const STATUSES = ['streaming', 'done', 'cancelled', 'failed'] as const;
 
 function readAnswer(value: unknown): Answer {
   const source = record(value);
-  const status = STATUSES.find((known) => known === source.status);
-  if (!status) throw new Error('estado desconocido');
   return {
     id: id(source.id),
     model: string(source.model),
     baseUrl: null,
     text: string(source.text),
     reasoning: source.reasoning == null ? '' : string(source.reasoning),
-    status,
+    status: oneOf(STATUSES, source.status),
     cutShort: source.cutShort === true,
     error: source.error === null ? null : string(source.error),
     context: source.context == null ? null : readContext(source.context),
@@ -93,6 +139,23 @@ function readContext(value: unknown): ContextReport {
       return { turnId: id(item.turnId), reason: item.reason === 'no-answer' ? 'no-answer' : 'no-space' };
     }),
     questionTokens: count(source.questionTokens),
+    files: source.files == null ? [] : list(source.files).map(readSentFile),
+  };
+}
+
+const FILE_STATUSES = ['whole', 'partial', 'unrelated', 'no-space', 'no-images'] as const;
+
+function readSentFile(value: unknown): SentFile {
+  const source = record(value);
+  return {
+    fileId: id(source.fileId),
+    name: string(source.name),
+    tokens: count(source.tokens),
+    status: oneOf(FILE_STATUSES, source.status),
+    ranges: list(source.ranges).map((value): Range => {
+      const [start, end] = list(value);
+      return [count(start), count(end)];
+    }),
   };
 }
 
@@ -123,6 +186,12 @@ function list(value: unknown): unknown[] {
 function string(value: unknown): string {
   if (typeof value !== 'string') throw new Error('se esperaba un texto');
   return value;
+}
+
+function oneOf<T extends string>(allowed: readonly T[], value: unknown): T {
+  const found = allowed.find((known) => known === value);
+  if (!found) throw new Error('valor desconocido');
+  return found;
 }
 
 /** Los id acaban en la dirección de la página. */

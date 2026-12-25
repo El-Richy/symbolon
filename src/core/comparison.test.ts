@@ -23,19 +23,21 @@ const turnWith = (...answers: Answer[]): Turn => ({
   chosenId: answers[0]!.id,
   summary: null,
 });
-const missing = (count: number): Answer['context'] => ({
+const missing = (count: number, fromFiles = 0): Answer['context'] => ({
   contextSize: 1_000,
   answerTokens: 250,
   instructions: { text: '', tokens: 0 },
   history: [],
   omitted: Array.from({ length: count }, (_, index) => ({ turnId: `${index}`, reason: 'no-space' })),
   questionTokens: 1,
+  files: [{ fileId: 'f', name: 'f', status: 'partial', tokens: fromFiles, ranges: [] }],
 });
 
 test('señala solo a quien vio menos que otro', () => {
   const short = answer('b', { context: missing(2) });
   expect(sawLess([answer('a', { context: missing(0) }), short])).toEqual([short]);
   expect(sawLess([answer('a', { context: missing(2) }), short])).toEqual([]);
+  expect(sawLess([answer('a', { context: missing(2, 50) }), short])).toEqual([short]);
 });
 
 test('si la elegida falló, sigue con la primera que respondió', () => {

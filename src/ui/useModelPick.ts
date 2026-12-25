@@ -9,6 +9,7 @@ interface Known {
   model: string;
   contextSize: number;
   price: Price | null;
+  images: boolean | null;
 }
 
 /** Elegir un modelo: la lista del proveedor, el nombre y el tamaño de contexto. */
@@ -67,6 +68,7 @@ export function useModelPick(initial = '') {
       model: name,
       contextSize: typedSize ?? String(size),
       price: listed?.price ?? saved?.price ?? null,
+      images: listed?.images ?? saved?.images ?? null,
     };
   };
 

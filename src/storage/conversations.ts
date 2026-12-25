@@ -1,12 +1,11 @@
-import type { FullConversation } from '../core/backup';
 import { byRecent, type Conversation } from '../core/conversation';
 import { settleTurn, type Turn } from '../core/turn';
 import { openSymbolonDb, type SavedTurn } from './db';
 
-const turnsOf = (conversationId: string) => IDBKeyRange.bound([conversationId], [conversationId, []]);
+export const turnsOf = (conversationId: string) => IDBKeyRange.bound([conversationId], [conversationId, []]);
 
-/** Lo guardado antes de la 1.1 no tiene resumen ni precios. */
-function toTurn({ id, question, answers, chosenId, summary }: SavedTurn): Turn {
+/** A lo guardado con una versión anterior le faltan campos. */
+export function toTurn({ id, question, answers, chosenId, summary }: SavedTurn): Turn {
   return settleTurn({
     id,
     question,
@@ -14,14 +13,20 @@ function toTurn({ id, question, answers, chosenId, summary }: SavedTurn): Turn {
       ...answer,
       baseUrl: answer.baseUrl ?? null,
       price: answer.price ?? null,
+      context: answer.context && { ...answer.context, files: answer.context.files ?? [] },
     })),
     chosenId,
     summary: summary ?? null,
   });
 }
 
+export function toConversation(saved: Conversation): Conversation {
+  return { ...saved, projectId: saved.projectId ?? null };
+}
+
 export async function listConversations(): Promise<Conversation[]> {
-  return (await (await openSymbolonDb()).getAll('conversations')).sort(byRecent);
+  const saved = await (await openSymbolonDb()).getAll('conversations');
+  return saved.map(toConversation).sort(byRecent);
 }
 
 export async function loadTurns(conversationId: string): Promise<Turn[]> {
@@ -47,10 +52,14 @@ export async function updateTurn(conversationId: string, position: number, turn:
   await tx.done;
 }
 
-export async function renameConversation(id: string, title: string): Promise<void> {
+/** Cambia el título o el proyecto. */
+export async function editConversation(
+  id: string,
+  change: Partial<Pick<Conversation, 'title' | 'projectId'>>,
+): Promise<void> {
   const tx = (await openSymbolonDb()).transaction('conversations', 'readwrite');
   const saved = await tx.store.get(id);
-  if (saved) await tx.store.put({ ...saved, title });
+  if (saved) await tx.store.put({ ...saved, ...change });
   await tx.done;
 }
 
@@ -61,40 +70,4 @@ export async function deleteConversation(id: string): Promise<void> {
     tx.objectStore('turns').delete(turnsOf(id)),
     tx.done,
   ]);
-}
-
-export async function exportConversations(): Promise<FullConversation[]> {
-  const tx = (await openSymbolonDb()).transaction(['conversations', 'turns']);
-  const [conversations, turns] = await Promise.all([
-    tx.objectStore('conversations').getAll(),
-    tx.objectStore('turns').getAll(),
-  ]);
-  const byConversation = Map.groupBy(turns, (turn) => turn.conversationId);
-  return conversations.map((conversation) => ({
-    ...conversation,
-    turns: (byConversation.get(conversation.id) ?? []).map(toTurn),
-  }));
-}
-
-/**
- * Añade conversaciones a las que ya hay, todas o ninguna. Si una existe, gana la usada
- * más recientemente: importar una copia vieja no borra mensajes nuevos.
- */
-export async function importConversations(incoming: FullConversation[]): Promise<string[]> {
-  const tx = (await openSymbolonDb()).transaction(['conversations', 'turns'], 'readwrite');
-  const conversations = tx.objectStore('conversations');
-  const turns = tx.objectStore('turns');
-  const imported: string[] = [];
-  for (const { turns: newTurns, ...conversation } of incoming) {
-    const saved = await conversations.get(conversation.id);
-    if (saved && saved.updatedAt >= conversation.updatedAt) continue;
-    await turns.delete(turnsOf(conversation.id));
-    await conversations.put(conversation);
-    for (const [position, turn] of newTurns.entries()) {
-      await turns.put({ ...turn, conversationId: conversation.id, position });
-    }
-    imported.push(conversation.id);
-  }
-  await tx.done;
-  return imported;
 }

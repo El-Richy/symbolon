@@ -1,5 +1,6 @@
 import { useDeferredValue } from 'react';
 import type { Answer, Turn } from '../core/turn';
+import { filesNote } from './files-note';
 import { AnswerTools } from './AnswerTools';
 import { ConnectionLink } from './ConnectionLink';
 import { Markdown } from './Markdown';
@@ -19,6 +20,7 @@ export function AnswerView({ conversationId, turn, answer, name, isLast }: Answe
   // Si llegan palabras más deprisa de lo que se pueden dibujar, escribir en el cuadro va primero.
   const text = useDeferredValue(answer.text);
   const unseen = answer.context?.omitted.filter(({ reason }) => reason === 'no-space').length ?? 0;
+  const aboutFiles = filesNote(answer.context?.files ?? []);
   return (
     <section
       aria-label={`Respuesta de ${name}`}
@@ -33,6 +35,7 @@ export function AnswerView({ conversationId, turn, answer, name, isLast }: Answe
             : `${unseen} turnos anteriores no cabían y el modelo no los vio.`}
         </p>
       )}
+      {aboutFiles && <p className="text-sm wrap-anywhere text-muted">{aboutFiles}</p>}
       {text && <Markdown text={text} />}
       {answer.cutShort && (
         <p className="text-sm text-muted">

@@ -4,6 +4,7 @@ export interface Conversation {
   /** Milisegundos desde 1970, como Date.now(). */
   createdAt: number;
   updatedAt: number;
+  projectId: string | null;
 }
 
 export const MAX_TITLE = 80;
@@ -23,7 +24,8 @@ export function searchByTitle(conversations: Conversation[], query: string): Con
   return conversations.filter(({ title }) => fold(title).includes(wanted));
 }
 
-function fold(text: string): string {
+/** Sin mayúsculas ni acentos. */
+export function fold(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 

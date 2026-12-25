@@ -49,3 +49,8 @@ test('un límite o una conversación demasiado larga se explican igual aunque ha
     'Pon un tamaño de contexto menor',
   );
 });
+
+test('si el modelo no admite imágenes, lo dice claro', () => {
+  const message = 'No endpoints found that support image input';
+  expect(http(404, { error: { message } })).toContain('Este modelo no admite imágenes');
+});

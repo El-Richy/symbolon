@@ -13,7 +13,9 @@ export const NO_COMPARISON: Comparison = { on: false, models: [] };
 
 export async function loadComparison(): Promise<Comparison> {
   const saved = await (await openSymbolonDb()).get('settings', 'comparison');
-  return typeof saved === 'object' ? saved : NO_COMPARISON;
+  if (typeof saved !== 'object') return NO_COMPARISON;
+  // Lo guardado antes de la 1.2 no dice si admite imágenes.
+  return { ...saved, models: saved.models.map((model) => ({ ...model, images: model.images ?? null })) };
 }
 
 export async function saveComparison(comparison: Comparison): Promise<void> {

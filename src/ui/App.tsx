@@ -8,6 +8,7 @@ import { DataScreen } from './DataScreen';
 import { ErrorBoundary } from './ErrorBoundary';
 import { InstructionsScreen } from './InstructionsScreen';
 import { NotFound } from './NotFound';
+import { ProjectScreen } from './ProjectScreen';
 import { Shell } from './Shell';
 
 /** Las rutas van tras el `#` porque un sitio estático no puede resolver rutas propias. */
@@ -19,6 +20,8 @@ export function App() {
           <Route element={<Shell />}>
             <Route index element={<ChatScreen />} />
             <Route path="c/:id" element={<ChatScreen />} />
+            <Route path="p/:projectId" element={<ProjectScreen />} />
+            <Route path="p/:projectId/nueva" element={<ChatScreen />} />
             <Route path="conversaciones" element={<ConversationsScreen />} />
             <Route path="comparar" element={<CompareScreen />} />
             <Route path="conexion" element={<ConnectionScreen />} />

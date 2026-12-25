@@ -34,7 +34,7 @@ export function ComparisonView({ conversationId, turn, isLast }: Props) {
           {less.length > 0 && (
             <p className="text-sm text-muted">
               La comparación no es del todo pareja: {list.format(less)} {less.length === 1 ? 'vio' : 'vieron'}{' '}
-              menos conversación, porque no le cabía toda.
+              menos conversación, o menos de los archivos, que los demás.
             </p>
           )}
           {wide ? (

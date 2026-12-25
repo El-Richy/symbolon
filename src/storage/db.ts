@@ -2,6 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { DEFAULT_CONTEXT_SIZE } from '../core/context';
 import type { Price } from '../core/cost';
 import type { Conversation } from '../core/conversation';
+import type { Project, ProjectFile } from '../core/project';
 import type { Turn } from '../core/turn';
 
 export interface SavedConnection {
@@ -11,11 +12,13 @@ export interface SavedConnection {
   contextSize: number;
   /** `null` si el proveedor no lo informa. */
   price: Price | null;
+  /** Si el modelo admite imágenes, o `null` si no se sabe. */
+  images: boolean | null;
   usedAt: number;
 }
 
 /** Un modelo que responde junto al activo. Usa la clave guardada de su proveedor, no una copia. */
-export type ComparedModel = Pick<SavedConnection, 'baseUrl' | 'model' | 'contextSize' | 'price'>;
+export type ComparedModel = Omit<SavedConnection, 'apiKey' | 'usedAt'>;
 
 export interface Comparison {
   on: boolean;
@@ -30,6 +33,8 @@ interface SymbolonDb extends DBSchema {
   turns: { key: [conversationId: string, position: number]; value: SavedTurn };
   /** Una por URL: una clave guardada queda atada al proveedor al que pertenece. */
   connections: { key: string; value: SavedConnection };
+  projects: { key: string; value: Project };
+  files: { key: string; value: ProjectFile; indexes: { projectId: string } };
   settings: { key: 'instructions' | 'comparison'; value: string | Comparison };
 }
 
@@ -37,7 +42,7 @@ let connection: Promise<IDBPDatabase<SymbolonDb>> | undefined;
 
 /** Los datos de esta persona. Viven en su navegador y no salen de él. */
 export function openSymbolonDb(): Promise<IDBPDatabase<SymbolonDb>> {
-  connection ??= openDB<SymbolonDb>('symbolon', 2, {
+  connection ??= openDB<SymbolonDb>('symbolon', 3, {
     async upgrade(db, oldVersion, _newVersion, tx) {
       if (oldVersion < 1) {
         db.createObjectStore('conversations', { keyPath: 'id' });
@@ -50,6 +55,10 @@ export function openSymbolonDb(): Promise<IDBPDatabase<SymbolonDb>> {
         for (const saved of await connections.getAll()) {
           await connections.put({ ...saved, contextSize: DEFAULT_CONTEXT_SIZE });
         }
+      }
+      if (oldVersion < 3) {
+        db.createObjectStore('projects', { keyPath: 'id' });
+        db.createObjectStore('files', { keyPath: 'id' }).createIndex('projectId', 'projectId');
       }
     },
     // Otra pestaña con una versión más nueva de la app pide paso: se suelta la conexión.

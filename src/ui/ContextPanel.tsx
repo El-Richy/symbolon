@@ -1,8 +1,10 @@
+import { useMemo } from 'react';
 import { useChatStore } from '../chat/store';
 import { messagesOf, sentTokens, type ChatMessage, type ContextReport } from '../core/context';
 import type { Answer, Turn } from '../core/turn';
 import { costOf, formatCost } from '../core/cost';
 import { formatCount } from '../core/format';
+import { describeSent } from './files-note';
 
 interface Props {
   conversationId: string;
@@ -27,12 +29,17 @@ const SPEAKERS: Record<ChatMessage['role'], string> = {
 export function ContextPanel({ conversationId, turn, answer, report }: Props) {
   const { usage, price } = answer;
   const turns = useChatStore((state) => state.turns[conversationId]) ?? [];
-  const messages = messagesOf(report, turns, turn.question);
+  const loaded = useChatStore((state) => state.files);
+  const files = useMemo(() => Object.values(loaded).flat(), [loaded]);
+  const messages = messagesOf(report, turns, turn.question, files);
   const historyTokens = report.history.reduce((sum, { tokens }) => sum + tokens, 0);
   const sent = sentTokens(report);
   const rows: [string, number][] = [
-    ['Instrucciones generales', report.instructions.tokens],
+    ['Instrucciones', report.instructions.tokens],
     [`Turnos anteriores (${report.history.length})`, historyTokens],
+    ...(report.files.length > 0
+      ? [['Archivos', report.files.reduce((sum, { tokens }) => sum + tokens, 0)] as [string, number]]
+      : []),
     ['Tu mensaje', report.questionTokens],
     ['Reservado para la respuesta', report.answerTokens],
     ['Libre', report.contextSize - report.answerTokens - sent],
@@ -66,6 +73,18 @@ export function ContextPanel({ conversationId, turn, answer, report }: Props) {
           : `Enviado: ${formatCount(sent)} estimados. El proveedor no dio la cuenta real.`}
         {usage && price && ` Costo aproximado: ${formatCost(costOf(price, usage.input, usage.output))}.`}
       </p>
+      {report.files.length > 0 && (
+        <section>
+          <h2 className="font-semibold">Archivos del proyecto</h2>
+          <ul className="list-disc pl-5">
+            {report.files.map((file) => (
+              <li key={file.fileId} className="wrap-anywhere">
+                {file.name}: {describeSent(file, files.find(({ id }) => id === file.fileId)?.content.length)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {report.omitted.length > 0 && (
         <section>
           <h2 className="font-semibold">Turnos que no vio</h2>
@@ -84,10 +103,13 @@ export function ContextPanel({ conversationId, turn, answer, report }: Props) {
       <section className="space-y-2">
         <h2 className="font-semibold">Texto enviado</h2>
         <dl className="space-y-2">
-          {messages.map(({ role, content }, index) => (
+          {messages.map(({ role, content, images }, index) => (
             <div key={index}>
               <dt className="text-muted">{SPEAKERS[role]}</dt>
               <dd className="wrap-anywhere whitespace-pre-wrap">{content}</dd>
+              {images?.map((image, position) => (
+                <img key={position} src={image} alt="Imagen enviada" className="mt-2 max-h-40 rounded-xl" />
+              ))}
             </div>
           ))}
         </dl>

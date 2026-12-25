@@ -3,12 +3,14 @@ import type { Answer, Turn } from './turn';
 /** Con más, ni se leen ni caben lado a lado. */
 export const MAX_COMPARED = 3;
 
-/** Las respuestas que vieron menos conversación que otra: la comparación no es pareja. */
+/** Las respuestas que vieron menos conversación, o menos de los archivos, que otra. */
 export function sawLess(answers: Answer[]): Answer[] {
   const unseen = ({ context }: Answer) =>
     context?.omitted.filter(({ reason }) => reason === 'no-space').length ?? 0;
+  const fromFiles = ({ context }: Answer) => context?.files.reduce((sum, { tokens }) => sum + tokens, 0) ?? 0;
   const least = Math.min(...answers.map(unseen));
-  return answers.filter((answer) => unseen(answer) > least);
+  const most = Math.max(...answers.map(fromFiles));
+  return answers.filter((answer) => unseen(answer) > least || fromFiles(answer) < most);
 }
 
 /**

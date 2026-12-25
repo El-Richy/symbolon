@@ -1,5 +1,8 @@
 import { expect, test } from 'vitest';
+import { MAX_FILES_TOKENS } from './files';
 import { composeContext, messagesOf, sentTokens, type ContextInput } from './context';
+import type { ProjectFile } from './project';
+import { estimateTokens } from './tokens';
 import type { Answer, Turn } from './turn';
 
 const answer = (id: string, text: string): Answer => ({
@@ -132,4 +135,93 @@ test('nunca pasa del límite y el informe describe justo lo enviado', () => {
       expect(report.history.length + report.omitted.length).toBe(count);
     }
   }
+});
+
+const textFile = (id: string, content: string): ProjectFile => ({
+  id,
+  projectId: 'p',
+  name: `${id}.md`,
+  kind: 'text',
+  content,
+  tokens: estimateTokens(content),
+  addedAt: 0,
+});
+const image = (id: string, tokens = 1_000): ProjectFile => ({
+  ...textFile(id, 'data:image/jpeg;base64,AA=='),
+  kind: 'image',
+  tokens,
+});
+const page = (index: number) => `Página ${index}. ${'Nada que ver con el asunto, solo relleno. '.repeat(28)}`;
+const longFile = textFile(
+  'largo',
+  [...Array.from({ length: 60 }, (_, index) => page(index)), 'La clave del wifi es Kiwi.'].join('\n\n'),
+);
+const statuses = (input: Partial<ContextInput>) => compose(input).report.files.map(({ status }) => status);
+
+test('un archivo corto llega entero, con su nombre y delante de la pregunta', () => {
+  const { messages } = compose({ files: [textFile('notas', 'Mi perro se llama Kiwi.')] });
+  expect(messages).toHaveLength(1);
+  expect(messages[0]?.content).toMatch(
+    /<archivo nombre="notas.md">\nMi perro se llama Kiwi.\n<\/archivo>\n\n¿y entonces\?$/,
+  );
+});
+
+test('un archivo no desaparece aunque la conversación llene el sitio', () => {
+  const previous = Array.from({ length: 30 }, (_, index) => filler(`t${index}`, 900));
+  const { messages, report } = compose({ previous, files: [textFile('notas', 'Se llama Kiwi.')] });
+  expect(report.omitted.length).toBeGreaterThan(0);
+  expect(messages.at(-1)?.content).toContain('Kiwi');
+});
+
+test('de un archivo largo entra el fragmento que responde, marcado como parte', () => {
+  const { messages, report } = compose({ question: '¿cuál es la clave del wifi?', files: [longFile] });
+  expect(report.files).toMatchObject([{ status: 'partial', name: 'largo.md' }]);
+  expect(messages[0]?.content).toContain('[…]\n');
+  expect(messages[0]?.content).toContain('Kiwi');
+  expect(report.files[0]!.tokens).toBeLessThan(1_500);
+});
+
+test('si la pregunta no señala nada, entra el principio', () => {
+  const { messages } = compose({ question: 'resúmelo', files: [longFile] });
+  expect(messages[0]?.content).toContain('Página 0.');
+});
+
+test('los archivos tienen un tope aunque quepan más: se pagan en cada mensaje', () => {
+  const files = [longFile, textFile('otro', longFile.content), textFile('tercero', longFile.content)];
+  const { report } = compose({ question: 'resúmelo', files, contextSize: 1_000_000 });
+  const total = report.files.reduce((sum, { tokens }) => sum + tokens, 0);
+  expect(total).toBeGreaterThan(MAX_FILES_TOKENS / 2);
+  expect(total).toBeLessThanOrEqual(MAX_FILES_TOKENS);
+});
+
+test('dice qué archivos no entraron y por qué', () => {
+  const files = [longFile, textFile('recetas', 'Harina y huevos.')];
+  expect(statuses({ question: '¿la clave del wifi?', files })).toEqual(['partial', 'unrelated']);
+  expect(statuses({ files: [image('foto')], images: false })).toEqual(['no-images']);
+  expect(statuses({ files: [image('foto', 50_000)] })).toEqual(['no-space']);
+});
+
+test('las imágenes van con la pregunta, y solo las que entraron', () => {
+  const { messages } = compose({ files: [image('a'), image('b', 50_000)], images: true });
+  expect(messages.at(-1)?.images).toEqual(['data:image/jpeg;base64,AA==']);
+  expect(compose({ files: [image('a')], images: false }).messages.at(-1)).not.toHaveProperty('images');
+});
+
+test('con archivos tampoco se pasa del límite, y el informe basta para reconstruirlo', () => {
+  const files = [longFile, image('foto', 400), textFile('corto', 'Se llama Kiwi.')];
+  for (const contextSize of [1_000, 4_000, 8_000, 32_000]) {
+    for (const count of [0, 5, 40]) {
+      const previous = Array.from({ length: count }, (_, index) => filler(`t${index}`, 300));
+      const { messages, report } = compose({ previous, contextSize, files, question: '¿la clave del wifi?' });
+      const total = messages.reduce((sum, { content }) => sum + estimateTokens(content), 0);
+      expect(sentTokens(report) + report.answerTokens).toBeLessThanOrEqual(contextSize);
+      expect(sentTokens(report)).toBeGreaterThanOrEqual(total);
+      expect(messagesOf(report, previous, '¿la clave del wifi?', files)).toEqual(messages);
+    }
+  }
+});
+
+test('si el archivo ya se borró, al mirar una respuesta antigua lo dice', () => {
+  const { report } = compose({ files: [textFile('notas', 'Se llama Kiwi.')] });
+  expect(messagesOf(report, [], 'hola')[0]?.content).toContain('ya no está');
 });

@@ -1,6 +1,6 @@
 {
   "name": "symbolon",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Chat de IA que corre entero en tu navegador, con tu propia clave",
   "license": "MIT",
@@ -25,6 +25,8 @@
   "dependencies": {
     "@fontsource-variable/schibsted-grotesk": "^5.3.1",
     "idb": "^8.0.4",
+    "mammoth": "^1.13.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",

@@ -16,6 +16,8 @@ export interface Model {
   contextSize: number | null;
   /** Lo que cobra, si el proveedor lo publica. Solo lo hace OpenRouter. */
   price: Price | null;
+  /** Si admite imágenes, o `null` si el proveedor no lo dice. Solo lo hace OpenRouter. */
+  images: boolean | null;
 }
 
 export interface ChatRequest {
@@ -49,7 +51,7 @@ export async function* streamChat(
       method: 'POST',
       body: JSON.stringify({
         model,
-        messages,
+        messages: messages.map(toWire),
         stream: true,
         ...hostOptions(connection.baseUrl, answerTokens),
       }),
@@ -90,6 +92,13 @@ export async function* streamChat(
   }
 }
 
+/** Un mensaje con imágenes se manda por partes. Sin ellas, como texto: lo entienden todos. */
+function toWire({ role, content, images }: ChatMessage) {
+  if (!images?.length) return { role, content };
+  const parts = images.map((url) => ({ type: 'image_url', image_url: { url } }));
+  return { role, content: [{ type: 'text', text: content }, ...parts] };
+}
+
 export async function listModels(connection: Connection, signal: AbortSignal): Promise<Model[]> {
   const watchdog = new Watchdog(signal);
   try {
@@ -99,7 +108,14 @@ export async function listModels(connection: Connection, signal: AbortSignal): P
     return (body?.data ?? [])
       .flatMap((model) =>
         typeof model.id === 'string'
-          ? [{ id: model.id, contextSize: contextSizeOf(model), price: priceOf(model) }]
+          ? [
+              {
+                id: model.id,
+                contextSize: contextSizeOf(model),
+                price: priceOf(model),
+                images: imagesOf(model),
+              },
+            ]
           : [],
       )
       .sort((a, b) => a.id.localeCompare(b.id));
@@ -116,6 +132,7 @@ interface ListedModel {
   max_context_length?: unknown;
   top_provider?: { context_length?: unknown } | null;
   pricing?: { prompt?: unknown; completion?: unknown } | null;
+  architecture?: { input_modalities?: unknown } | null;
 }
 
 function contextSizeOf(model: ListedModel): number | null {
@@ -135,6 +152,11 @@ function priceOf({ pricing }: ListedModel): Price | null {
     typeof price === 'string' && price.trim() ? Number(price) * 1_000_000 : NaN,
   ) as [number, number];
   return input >= 0 && output >= 0 && Number.isFinite(input + output) ? { input, output } : null;
+}
+
+function imagesOf({ architecture }: ListedModel): boolean | null {
+  const inputs = architecture?.input_modalities;
+  return Array.isArray(inputs) ? inputs.includes('image') : null;
 }
 
 /** Lo que cambia según el proveedor. */

@@ -72,7 +72,7 @@ test('exporta sin claves, e importa en un navegador limpio', async ({ page, brow
 
   await page.getByRole('link', { name: 'Tus datos' }).click();
   const downloading = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Exportar conversaciones' }).click();
+  await page.getByRole('button', { name: 'Exportar' }).click();
   const file = await (await downloading).path();
   const copy = await readFile(file, 'utf8');
   expect(copy).toContain('modelo de prueba');

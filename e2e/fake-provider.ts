@@ -16,6 +16,8 @@ interface FakeModel {
   contextSize?: number;
   /** Lo que cobra por token, como lo publica OpenRouter. */
   pricing?: { prompt: string; completion: string };
+  /** Lo que admite, como lo publica OpenRouter. */
+  inputs?: string[];
   /** Lo que «piensa» antes de responder. */
   reasoning?: string;
 }
@@ -30,9 +32,10 @@ const MODELS: Record<string, FakeModel> = {
     delay: 15,
     finishReason: 'stop',
     contextSize: 1_000,
+    inputs: ['text'],
     pricing: { prompt: '0.000001', completion: '0.000002' },
   },
-  'demo-piensa': { delay: 100, finishReason: 'stop', reasoning: REASONING },
+  'demo-piensa': { delay: 100, finishReason: 'stop', reasoning: REASONING, inputs: ['text', 'image'] },
 };
 
 const cors = {
@@ -81,10 +84,11 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   }
   if (req.url === '/v1/models') {
     return sendJson(res, 200, {
-      data: Object.entries(MODELS).map(([id, { contextSize, pricing }]) => ({
+      data: Object.entries(MODELS).map(([id, { contextSize, pricing, inputs }]) => ({
         id,
         context_length: contextSize,
         pricing,
+        architecture: inputs && { input_modalities: inputs },
       })),
     });
   }

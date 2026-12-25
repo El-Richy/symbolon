@@ -1,26 +1,44 @@
 import { create } from 'zustand';
 import { readBackup } from '../core/backup';
+import { NO_FILES } from '../core/files';
 import { formatCount } from '../core/format';
 import { labelledAnswers, MAX_COMPARED, summaryPrompt, withUsableChoice } from '../core/comparison';
 import { composeContext, sentTokens, type Composed } from '../core/context';
 import type { PlannedCall, Price } from '../core/cost';
 import { byRecent, MAX_TITLE, titleFrom, type Conversation } from '../core/conversation';
 import { shortModelName } from '../core/model-name';
+import {
+  byName,
+  joinInstructions,
+  MAX_PROJECT_NAME,
+  whyNotAdd,
+  type Project,
+  type ProjectFile,
+} from '../core/project';
+import type { ReadFile } from '../files/read';
 import { isBusy, requestsOf, updateRequest, type Answer, type Turn } from '../core/turn';
 import { streamChat, type Connection } from '../providers/client';
+import { importEverything, type Imported } from '../storage/backup';
 import { clearEverything } from '../storage/clear';
 import { deleteConnection, listConnections, saveConnection } from '../storage/connections';
 import {
   addTurn,
   deleteConversation,
-  importConversations,
+  editConversation,
   listConversations,
   loadTurns,
-  renameConversation,
   updateTurn,
 } from '../storage/conversations';
 import { askToKeepData, describeStorageError, type Comparison } from '../storage/db';
 import { writeDraft } from '../storage/drafts';
+import {
+  addFile,
+  deleteFile,
+  deleteProject,
+  listProjects,
+  loadFiles,
+  saveProject,
+} from '../storage/projects';
 import {
   loadComparison,
   loadInstructions,
@@ -34,6 +52,7 @@ export interface ActiveModel extends Connection {
   /** Tokens que admite el modelo. */
   contextSize: number;
   price: Price | null;
+  images: boolean | null;
 }
 
 type FittingContext = Extract<Composed, { fits: true }>;
@@ -53,6 +72,10 @@ interface ChatState {
   conversations: Conversation[];
   /** Turnos de las conversaciones abiertas. Una respuesta sigue llegando aunque se mire otra. */
   turns: Record<string, Turn[]>;
+  /** Por nombre. */
+  projects: Project[];
+  /** Los archivos de los proyectos abiertos. */
+  files: Record<string, ProjectFile[]>;
   /** Se envían a cualquier modelo, delante de cada pregunta. */
   instructions: string;
   /** Los modelos que responden junto al activo, y si ahora mismo se comparan. */
@@ -68,11 +91,23 @@ interface ChatState {
   /** Añade un modelo a la comparación. Si su proveedor es nuevo, guarda la clave sin cambiar el activo. */
   addModel: (added: ActiveModel) => void;
   open: (conversationId: string) => Promise<void>;
+  /** Devuelve su id. */
+  createProject: (name: string) => string;
+  editProject: (projectId: string, change: Partial<Pick<Project, 'name' | 'instructions'>>) => void;
+  /** Lee los archivos de un proyecto. Hasta entonces no se puede preguntar en él. */
+  openProject: (projectId: string) => Promise<void>;
+  /** Devuelve por qué no se pudo, o `null` si se añadió. */
+  addFile: (projectId: string, file: ReadFile) => string | null;
+  removeFile: (projectId: string, fileId: string) => void;
+  /** Sus conversaciones se quedan, sin proyecto. */
+  removeProject: (projectId: string) => void;
+  /** Pasa una conversación a un proyecto, o a ninguno. Vale desde la siguiente pregunta. */
+  move: (conversationId: string, projectId: string | null) => void;
   /**
-   * Con `null` empieza una conversación. Devuelve su id, o `null` si no aceptó la
-   * pregunta; en ese caso, quien llama conserva el texto.
+   * Con `null` empieza una conversación, en un proyecto si se indica. Devuelve su id, o `null`
+   * si no aceptó la pregunta; en ese caso, quien llama conserva el texto.
    */
-  send: (conversationId: string | null, question: string) => string | null;
+  send: (conversationId: string | null, question: string, projectId?: string | null) => string | null;
   /** Vuelve a pedir la respuesta del último turno, con el modelo activo. */
   retry: (conversationId: string) => void;
   /** Al comparar, repite una sola respuesta con su mismo modelo. Las demás siguen. */
@@ -84,8 +119,8 @@ interface ChatState {
   cancel: (answerId: string) => void;
   rename: (conversationId: string, title: string) => void;
   remove: (conversationId: string) => void;
-  /** Devuelve cuántas conversaciones añadió o actualizó. */
-  importBackup: (text: string) => Promise<number>;
+  /** Devuelve lo que añadió o actualizó. */
+  importBackup: (text: string) => Promise<Imported>;
   clearAll: () => Promise<void>;
   dismissNotice: () => void;
 }
@@ -187,13 +222,25 @@ export const useChatStore = create<ChatState>((set, get) => {
    * Arma lo que verá cada modelo, según su tamaño. Si en alguno no cabe ni la pregunta, lo
    * explica y no se envía a ninguno: responderían solo algunos sin que se sepa por qué.
    */
-  function plan(models: ActiveModel[], previous: Turn[], question: string): Call[] | null {
-    const { instructions } = get();
+  function plan(
+    models: ActiveModel[],
+    previous: Turn[],
+    question: string,
+    projectId: string | null,
+  ): Call[] | null {
+    const material = materialFor(get(), projectId);
+    if (!material) return null; // Aún se están leyendo sus archivos.
     const calls: Call[] = [];
     for (const active of models) {
-      const composed = composeContext({ instructions, previous, question, contextSize: active.contextSize });
+      const composed = composeContext({
+        ...material,
+        previous,
+        question,
+        contextSize: active.contextSize,
+        images: active.images,
+      });
       if (!composed.fits) {
-        const what = instructions.trim() ? 'Tu mensaje y las instrucciones ocupan' : 'Tu mensaje ocupa';
+        const what = material.instructions ? 'Tu mensaje y las instrucciones ocupan' : 'Tu mensaje ocupa';
         const where = models.length > 1 ? shortModelName(active.model) : 'este modelo';
         set({
           notice:
@@ -205,6 +252,21 @@ export const useChatStore = create<ChatState>((set, get) => {
       calls.push({ active, context: composed, answer: newAnswer(active, composed) });
     }
     return calls;
+  }
+
+  /** Cambia un proyecto en memoria y lo devuelve, para guardarlo. */
+  function touchProject(projectId: string, change: Partial<Project> = {}): Project | undefined {
+    const project = get().projects.find(({ id }) => id === projectId);
+    if (!project) return undefined;
+    const changed = { ...project, ...change, updatedAt: Date.now() };
+    set((state) => ({
+      projects: state.projects.map((one) => (one.id === projectId ? changed : one)).sort(byName),
+    }));
+    return changed;
+  }
+
+  function editConversations(change: (conversation: Conversation) => Conversation) {
+    set((state) => ({ conversations: state.conversations.map(change) }));
   }
 
   function cancelAll(turns: Turn[] = []) {
@@ -230,19 +292,22 @@ export const useChatStore = create<ChatState>((set, get) => {
     connections: [],
     conversations: [],
     turns: {},
+    projects: [],
+    files: {},
     instructions: '',
     comparison: NO_COMPARISON,
     notice: null,
 
     start: async () => {
       try {
-        const [connections, conversations, instructions, comparison] = await Promise.all([
+        const [connections, conversations, projects, instructions, comparison] = await Promise.all([
           listConnections(),
           listConversations(),
+          listProjects(),
           loadInstructions(),
           loadComparison(),
         ]);
-        set({ connections, conversations, instructions, comparison });
+        set({ connections, conversations, projects: projects.sort(byName), instructions, comparison });
       } catch (error) {
         console.error(error);
         set({ notice: describeStorageError(error) });
@@ -250,8 +315,8 @@ export const useChatStore = create<ChatState>((set, get) => {
       set({ ready: true });
     },
 
-    connect: ({ baseUrl, apiKey, model, contextSize, price }) => {
-      const active = { baseUrl, apiKey, model, contextSize, price };
+    connect: ({ baseUrl, apiKey, model, contextSize, price, images }) => {
+      const active = { baseUrl, apiKey, model, contextSize, price, images };
       set((state) => ({
         connections: [active, ...state.connections.filter((saved) => saved.baseUrl !== baseUrl)],
         notice: null,
@@ -287,15 +352,16 @@ export const useChatStore = create<ChatState>((set, get) => {
       save(saveComparison(comparison));
     },
 
-    addModel: ({ baseUrl, apiKey, model, contextSize, price }) => {
+    addModel: ({ baseUrl, apiKey, model, contextSize, price, images }) => {
       const { connections, comparison } = get();
       if (!connections.some((saved) => saved.baseUrl === baseUrl)) {
-        const connection = { baseUrl, apiKey, model, contextSize, price };
+        const connection = { baseUrl, apiKey, model, contextSize, price, images };
         set({ connections: [...connections, connection] });
         save(saveConnection({ ...connection, usedAt: 0 })); // Sin usar: detrás de las demás.
       }
       const others = comparison.models.filter((one) => one.baseUrl !== baseUrl || one.model !== model);
-      get().setComparison({ on: true, models: [...others, { baseUrl, model, contextSize, price }] });
+      const added = { baseUrl, model, contextSize, price, images };
+      get().setComparison({ on: true, models: [...others, added] });
     },
 
     open: async (conversationId) => {
@@ -314,7 +380,89 @@ export const useChatStore = create<ChatState>((set, get) => {
       }
     },
 
-    send: (conversationId, text) => {
+    createProject: (name) => {
+      const now = Date.now();
+      const project: Project = {
+        id: crypto.randomUUID(),
+        name: name.trim().slice(0, MAX_PROJECT_NAME) || 'Proyecto',
+        instructions: '',
+        createdAt: now,
+        updatedAt: now,
+      };
+      set((state) => ({
+        projects: [...state.projects, project].sort(byName),
+        files: { ...state.files, [project.id]: [] },
+      }));
+      save(saveProject(project));
+      return project.id;
+    },
+
+    editProject: (projectId, { name, instructions }) => {
+      const changed = touchProject(projectId, {
+        ...(name?.trim() && { name: name.trim().slice(0, MAX_PROJECT_NAME) }),
+        ...(instructions !== undefined && { instructions: instructions.trim() }),
+      });
+      if (changed) save(saveProject(changed));
+    },
+
+    openProject: async (projectId) => {
+      if (get().files[projectId]) return;
+      try {
+        const loaded = await loadFiles(projectId);
+        set((state) =>
+          state.files[projectId] || !state.projects.some(({ id }) => id === projectId)
+            ? {}
+            : { files: { ...state.files, [projectId]: loaded } },
+        );
+      } catch (error) {
+        console.error(error);
+        set({ notice: 'No se pudieron leer los archivos del proyecto. Recarga la página.' });
+      }
+    },
+
+    addFile: (projectId, read) => {
+      const files = get().files[projectId];
+      if (!files) return 'El proyecto aún se está abriendo. Inténtalo de nuevo.';
+      const problem = whyNotAdd(files, read);
+      if (problem) return problem;
+      const project = touchProject(projectId);
+      if (!project) return 'Ese proyecto ya no existe.';
+      // Uno más que el último: varios añadidos a la vez conservan su orden.
+      const addedAt = Math.max(Date.now(), (files.at(-1)?.addedAt ?? 0) + 1);
+      const file = { ...read, id: crypto.randomUUID(), projectId, addedAt };
+      set((state) => ({ files: { ...state.files, [projectId]: [...files, file] } }));
+      save(addFile(project, file));
+      return null;
+    },
+
+    removeFile: (projectId, fileId) => {
+      const project = touchProject(projectId);
+      if (!project) return;
+      set((state) => ({
+        files: {
+          ...state.files,
+          [projectId]: (state.files[projectId] ?? []).filter(({ id }) => id !== fileId),
+        },
+      }));
+      save(deleteFile(project, fileId));
+    },
+
+    removeProject: (projectId) => {
+      set((state) => ({
+        projects: state.projects.filter(({ id }) => id !== projectId),
+        files: without(state.files, [projectId]),
+      }));
+      editConversations((one) => (one.projectId === projectId ? { ...one, projectId: null } : one));
+      writeDraft(projectId, '');
+      save(deleteProject(projectId));
+    },
+
+    move: (conversationId, projectId) => {
+      editConversations((one) => (one.id === conversationId ? { ...one, projectId } : one));
+      save(editConversation(conversationId, { projectId }));
+    },
+
+    send: (conversationId, text, projectId = null) => {
       const question = text.trim();
       if (!question) return null;
       const { conversations, turns } = get();
@@ -324,13 +472,20 @@ export const useChatStore = create<ChatState>((set, get) => {
       if (!previous || (conversationId !== null && !existing)) return null;
       const models = modelsToAsk(get());
       if (models.length === 0 || isBusy(previous) || !online()) return null;
-      const calls = plan(models, previous, question);
+      const project = existing ? existing.projectId : projectId;
+      const calls = plan(models, previous, question, project);
       if (!calls) return null;
 
       const now = Date.now();
       const conversation = existing
         ? { ...existing, updatedAt: now }
-        : { id: crypto.randomUUID(), title: titleFrom(question), createdAt: now, updatedAt: now };
+        : {
+            id: crypto.randomUUID(),
+            title: titleFrom(question),
+            createdAt: now,
+            updatedAt: now,
+            projectId: project,
+          };
       const answers = calls.map(({ answer }) => answer);
       const turn: Turn = {
         id: crypto.randomUUID(),
@@ -348,7 +503,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       const conversation = get().conversations.find(({ id }) => id === conversationId);
       const active = get().connections[0];
       if (!last || !conversation || !active || isBusy([last.turn]) || !online()) return;
-      const calls = plan([active], last.previous, last.turn.question);
+      const calls = plan([active], last.previous, last.turn.question, conversation.projectId);
       if (!calls) return;
       const answers = calls.map(({ answer }) => answer);
       const turn = { ...last.turn, answers, chosenId: answers[0]!.id, summary: null };
@@ -357,8 +512,9 @@ export const useChatStore = create<ChatState>((set, get) => {
 
     retryOne: (conversationId, answerId) => {
       const last = lastTurn(conversationId);
+      const conversation = get().conversations.find(({ id }) => id === conversationId);
       const old = last?.turn.answers.find(({ id }) => id === answerId);
-      if (!last || !old || old.status === 'streaming') return;
+      if (!last || !conversation || !old || old.status === 'streaming') return;
       const active = findModel(get(), old);
       if (!active) {
         set({
@@ -367,7 +523,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         return;
       }
       if (!online()) return;
-      const [call] = plan([active], last.previous, last.turn.question) ?? [];
+      const [call] = plan([active], last.previous, last.turn.question, conversation.projectId) ?? [];
       if (!call) return;
       const { turn } = last;
       if (turn.summary) running.get(turn.summary.id)?.abort();
@@ -406,12 +562,8 @@ export const useChatStore = create<ChatState>((set, get) => {
     rename: (conversationId, text) => {
       const title = text.trim().slice(0, MAX_TITLE);
       if (!title) return;
-      set((state) => ({
-        conversations: state.conversations.map((conversation) =>
-          conversation.id === conversationId ? { ...conversation, title } : conversation,
-        ),
-      }));
-      save(renameConversation(conversationId, title));
+      editConversations((one) => (one.id === conversationId ? { ...one, title } : one));
+      save(editConversation(conversationId, { title }));
     },
 
     remove: (conversationId) => {
@@ -426,16 +578,21 @@ export const useChatStore = create<ChatState>((set, get) => {
 
     importBackup: async (text) => {
       const incoming = readBackup(text);
-      let imported: string[];
+      let imported: Imported;
       try {
-        imported = await importConversations(incoming);
+        imported = await importEverything(incoming);
       } catch (cause) {
         throw new Error(`No se importó nada. ${describeStorageError(cause)}`, { cause });
       }
-      const conversations = await listConversations();
-      // Las que cambiaron se vuelven a leer cuando se abran.
-      set((state) => ({ conversations, turns: without(state.turns, imported) }));
-      return imported.length;
+      const [conversations, projects] = await Promise.all([listConversations(), listProjects()]);
+      // Lo que cambió se vuelve a leer cuando se abra.
+      set((state) => ({
+        conversations,
+        projects: projects.sort(byName),
+        turns: without(state.turns, imported.conversations),
+        files: without(state.files, imported.projects),
+      }));
+      return imported;
     },
 
     clearAll: async () => {
@@ -445,6 +602,8 @@ export const useChatStore = create<ChatState>((set, get) => {
         connections: [],
         conversations: [],
         turns: {},
+        projects: [],
+        files: {},
         instructions: '',
         comparison: NO_COMPARISON,
         notice: null,
@@ -481,15 +640,34 @@ function findModel(state: Models, { model, baseUrl }: Answer): ActiveModel | und
   );
 }
 
+/** Lo que acompaña a la pregunta, además de la conversación. */
+export interface Material {
+  instructions: string;
+  files: ProjectFile[];
+}
+
+/** El de un proyecto suma lo suyo a lo general. Es `null` si sus archivos aún no se han leído. */
+export function materialFor(
+  { instructions, projects, files }: Pick<ChatState, 'instructions' | 'projects' | 'files'>,
+  projectId: string | null,
+): Material | null {
+  const project = projects.find(({ id }) => id === projectId);
+  if (!project) return { instructions: joinInstructions(instructions), files: NO_FILES };
+  const loaded = files[project.id];
+  return loaded
+    ? { instructions: joinInstructions(instructions, project.instructions), files: loaded }
+    : null;
+}
+
 /** Lo que se enviaría con este texto, para calcular cuánto cuesta antes de hacerlo. */
 export function planCalls(
   models: ActiveModel[],
-  instructions: string,
+  material: Material,
   previous: Turn[],
   question: string,
 ): PlannedCall[] {
-  return models.flatMap(({ contextSize, price }) => {
-    const composed = composeContext({ instructions, previous, question, contextSize });
+  return models.flatMap(({ contextSize, images, price }) => {
+    const composed = composeContext({ ...material, previous, question, contextSize, images });
     if (!composed.fits) return [];
     return [{ sent: sentTokens(composed.report), answerTokens: composed.report.answerTokens, price }];
   });
@@ -516,6 +694,6 @@ function newAnswer({ model, baseUrl, price }: ActiveModel, { report }: FittingCo
   };
 }
 
-function without(turns: Record<string, Turn[]>, ids: string[]): Record<string, Turn[]> {
-  return Object.fromEntries(Object.entries(turns).filter(([id]) => !ids.includes(id)));
+function without<T>(record: Record<string, T>, ids: string[]): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([id]) => !ids.includes(id)));
 }

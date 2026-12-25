@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
-import { availableModels, modelsToAsk, planCalls, useChatStore } from '../chat/store';
+import { availableModels, materialFor, modelsToAsk, planCalls, useChatStore } from '../chat/store';
 import { estimateCost, formatCost, type PlannedCall } from '../core/cost';
 import { formatCount } from '../core/format';
 import { shortModelName } from '../core/model-name';
@@ -10,9 +10,10 @@ import { Stage } from './bolo/Stage';
 import { Coin } from './Coin';
 import { Composer } from './Composer';
 import { ConnectionLink } from './ConnectionLink';
-import { CompareIcon, MenuIcon, NewIcon } from './icons';
+import { CompareIcon, MenuIcon, NewIcon, ProjectIcon } from './icons';
 import { NotFound } from './NotFound';
 import { TurnView } from './TurnView';
+import { useReturn } from './useReturn';
 
 const NO_TURNS: Turn[] = [];
 
@@ -26,24 +27,34 @@ const ANNOUNCEMENTS: Partial<Record<Phase, string>> = {
 };
 
 export function ChatScreen() {
-  const id = useParams().id ?? null;
+  const params = useParams();
+  const id = params.id ?? null;
+  const { here } = useReturn();
   const navigate = useNavigate();
   const connections = useChatStore((state) => state.connections);
   const comparison = useChatStore((state) => state.comparison);
   const instructions = useChatStore((state) => state.instructions);
   const model = connections[0]?.model;
-  const title = useChatStore(
-    (state) => state.conversations.find((conversation) => conversation.id === id)?.title,
-  );
+  const conversation = useChatStore((state) => state.conversations.find((one) => one.id === id));
+  const title = conversation?.title;
+  const projectId = conversation?.projectId ?? params.projectId ?? null;
+  const projects = useChatStore((state) => state.projects);
+  const project = projects.find((one) => one.id === projectId);
+  const files = useChatStore((state) => state.files);
   const saved = useChatStore((state) => (id === null ? NO_TURNS : state.turns[id]));
   const mascot = useAppearance((state) => state.mascot);
-  const { open, send, cancel, setComparison } = useChatStore.getState();
+  const { open, openProject, send, cancel, setComparison } = useChatStore.getState();
 
   const loaded = saved !== undefined;
-  const exists = id === null || title !== undefined;
+  const exists = id === null ? projectId === null || project !== undefined : title !== undefined;
   useEffect(() => {
     if (id !== null && exists && !loaded) void open(id);
   }, [id, exists, loaded, open]);
+
+  const projectToOpen = project?.id;
+  useEffect(() => {
+    if (projectToOpen !== undefined) void openProject(projectToOpen);
+  }, [projectToOpen, openProject]);
 
   const main = useRef<HTMLElement>(null);
   const flow = useRef<HTMLDivElement>(null);
@@ -75,18 +86,23 @@ export function ChatScreen() {
     return () => observer.disconnect();
   }, [exists, connected]);
 
-  const busy = !loaded || isBusy(turns);
+  const material = useMemo(
+    () => materialFor({ instructions, projects, files }, projectId),
+    [instructions, projects, files, projectId],
+  );
+  const busy = !loaded || !material || isBusy(turns);
   const models = useMemo(() => modelsToAsk({ connections, comparison }), [connections, comparison]);
   const describe = useCallback(
-    (text: string) => describeComparison(planCalls(models, instructions, turns, text), models.length, text),
-    [models, instructions, turns],
+    (text: string) =>
+      material ? describeCost(planCalls(models, material, turns, text), models.length, text) : '',
+    [models, material, turns],
   );
 
   if (!exists) return <NotFound />;
   if (!connected) return <Navigate to="/conexion" replace />;
 
   const handleSend = (question: string) => {
-    const conversationId = send(id, question);
+    const conversationId = send(id, question, projectId);
     if (conversationId !== null && id === null) void navigate(`/c/${conversationId}`);
     return conversationId !== null;
   };
@@ -100,6 +116,9 @@ export function ChatScreen() {
       : (last?.answers.find(({ status }) => status === 'streaming') ?? chosen);
   const streaming = last ? requestsOf(last).filter(({ status }) => status === 'streaming') : [];
   const comparing = models.length > 1;
+  const fileCount = material?.files.length ?? 0;
+  const newPath = project ? `/p/${project.id}/nueva` : '/';
+  const draftKey = id ?? project?.id ?? 'new';
   const canCompare = availableModels({ connections, comparison }).length > 1;
 
   return (
@@ -109,6 +128,13 @@ export function ChatScreen() {
         <Link to="/conversaciones" className="icon-button md:hidden" aria-label="Conversaciones">
           <MenuIcon />
         </Link>
+        {project && (
+          <Link to={`/p/${project.id}`} state={here} className="model gap-2 px-3 md:-ml-3 md:max-w-1/3">
+            <ProjectIcon />
+            <span className="sr-only">Proyecto </span>
+            <span className="truncate max-md:sr-only">{project.name}</span>
+          </Link>
+        )}
         <h1 className="flex-1 truncate font-semibold max-md:sr-only">{title ?? 'Symbolon'}</h1>
         <ConnectionLink
           to={comparing ? '/comparar' : '/conexion'}
@@ -118,7 +144,7 @@ export function ChatScreen() {
           <span className="truncate">{shortModelName(model)}</span>
           {comparing && <span className="shrink-0 whitespace-pre"> + {models.length - 1}</span>}
         </ConnectionLink>
-        <Link to="/" className="icon-button md:hidden" aria-label="Nueva conversación">
+        <Link to={newPath} className="icon-button md:hidden" aria-label="Nueva conversación">
           <NewIcon />
         </Link>
       </header>
@@ -135,6 +161,12 @@ export function ChatScreen() {
         <div className="hello">
           <Coin state="waiting" className="size-37" />
           <p className="max-w-60 text-[2rem]/tight font-bold text-balance">Tu pregunta es la mitad</p>
+          {project && (
+            <p className="max-w-80 text-muted">
+              En {project.name}
+              {fileCount > 0 && `, con ${fileCount === 1 ? 'un archivo' : `${fileCount} archivos`}`}
+            </p>
+          )}
         </div>
       )}
       <p role="status" className="sr-only">
@@ -142,10 +174,10 @@ export function ChatScreen() {
       </p>
       <div ref={dock} className="absolute inset-x-3 bottom-3 z-10 mx-auto max-w-3xl">
         <Composer
-          key={id ?? 'new'}
-          draftKey={id ?? 'new'}
+          key={draftKey}
+          draftKey={draftKey}
           busy={busy}
-          describe={comparing && !busy ? describe : undefined}
+          describe={(comparing || fileCount > 0) && !busy ? describe : undefined}
           before={
             canCompare ? (
               <button
@@ -172,11 +204,12 @@ export function ChatScreen() {
 }
 
 /** Lo que se va a gastar, antes de enviar. */
-function describeComparison(calls: PlannedCall[], models: number, text: string): string {
-  if (!text.trim()) return `Pregunta a ${models} modelos a la vez.`;
-  if (calls.length < models) return 'El mensaje no cabe en todos los modelos.';
+function describeCost(calls: PlannedCall[], models: number, text: string): string {
+  const several = models > 1;
+  if (!text.trim()) return several ? `Pregunta a ${models} modelos a la vez.` : '';
+  if (calls.length < models) return `El mensaje no cabe en ${several ? 'todos los modelos' : 'este modelo'}.`;
   const { tokens, max, unknown } = estimateCost(calls);
-  const sent = `${models} modelos · se envían unos ${formatCount(tokens)} tokens`;
+  const sent = `${several ? `${models} modelos · se` : 'Se'} envían unos ${formatCount(tokens)} tokens`;
   if (unknown === models) return `${sent} · precio desconocido`;
   const cost = max === 0 ? 'gratis' : `cuesta hasta ${formatCost(max)}`;
   return `${sent} · ${cost}${unknown > 0 ? `, sin contar ${unknown} de precio desconocido` : ''}`;

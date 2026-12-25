@@ -1,9 +1,13 @@
+import { describeFiles, imagesOf, NO_FILES, pickFiles, type SentFile } from './files';
+import type { ProjectFile } from './project';
 import { messageTokens } from './tokens';
 import { chosenAnswer, type Turn } from './turn';
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
+  /** Imágenes que lo acompañan, como `data:`. */
+  images?: string[];
 }
 
 /** Con un modelo del que no se sabe el tamaño, uno pequeño: pasarse daría un error. */
@@ -26,6 +30,8 @@ export interface ContextReport {
   /** Turnos anteriores que quedaron fuera. */
   omitted: { turnId: string; reason: 'no-space' | 'no-answer' }[];
   questionTokens: number;
+  /** Qué parte de cada archivo del proyecto entró. */
+  files: SentFile[];
 }
 
 export type Composed =
@@ -37,13 +43,25 @@ export interface ContextInput {
   previous: Turn[];
   question: string;
   contextSize: number;
+  /** Los archivos del proyecto. */
+  files?: ProjectFile[];
+  /** Si el modelo admite imágenes, o `null` si no se sabe. */
+  images?: boolean | null;
 }
 
 /**
  * Decide qué ve el modelo. Primero se aparta sitio para la respuesta; luego entran las
- * instrucciones y la pregunta, que no se recortan; y lo que quede es para el historial.
+ * instrucciones y la pregunta, que no se recortan; y lo que quede se reparte entre los archivos
+ * y el historial. Los archivos eligen primero: si no, desaparecerían al alargarse la conversación.
  */
-export function composeContext({ instructions, previous, question, contextSize }: ContextInput): Composed {
+export function composeContext({
+  instructions,
+  previous,
+  question,
+  contextSize,
+  files = NO_FILES,
+  images = null,
+}: ContextInput): Composed {
   const answerTokens = Math.min(MAX_ANSWER_TOKENS, Math.floor(contextSize / 4));
   const available = contextSize - answerTokens;
   const text = instructions.trim();
@@ -52,14 +70,26 @@ export function composeContext({ instructions, previous, question, contextSize }
   const needed = instructionsTokens + questionTokens;
   if (needed > available) return { fits: false, needed, available };
 
+  const room = available - needed;
+  // La mitad del sitio, o lo que el historial no vaya a usar si es más.
+  const filesRoom = files.length > 0 ? Math.max(Math.floor(room / 2), room - historyTokens(previous)) : 0;
+  const sentFiles = pickFiles(files, {
+    room: filesRoom,
+    question,
+    previousQuestion: previous.at(-1)?.question,
+    images,
+  });
+  const filesTokens = sentFiles.reduce((sum, { tokens }) => sum + tokens, 0);
+
   const report: ContextReport = {
     contextSize,
     answerTokens,
     instructions: { text, tokens: instructionsTokens },
-    ...pickHistory(previous, available - needed),
+    ...pickHistory(previous, room - filesTokens),
     questionTokens,
+    files: sentFiles,
   };
-  return { fits: true, messages: messagesOf(report, previous, question), report };
+  return { fits: true, messages: messagesOf(report, previous, question, files), report };
 }
 
 /**
@@ -75,6 +105,14 @@ function turnTokens(turn: Turn, answer: string): number {
   const tokens = messageTokens(turn.question) + messageTokens(answer);
   counted.set(turn, tokens);
   return tokens;
+}
+
+/** Lo que ocuparía el historial entero. */
+function historyTokens(previous: Turn[]): number {
+  return previous.reduce((sum, turn) => {
+    const text = chosenAnswer(turn)?.text;
+    return text ? sum + turnTokens(turn, text) : sum;
+  }, 0);
 }
 
 /**
@@ -109,7 +147,12 @@ function pickHistory(previous: Turn[], budget: number): Pick<ContextReport, 'his
  * Los mensajes que describe un informe. Se usa para enviarlos y también para enseñarlos
  * después, así que el panel no puede mostrar algo distinto de lo que se mandó.
  */
-export function messagesOf(report: ContextReport, previous: Turn[], question: string): ChatMessage[] {
+export function messagesOf(
+  report: ContextReport,
+  previous: Turn[],
+  question: string,
+  files: ProjectFile[] = NO_FILES,
+): ChatMessage[] {
   const messages: ChatMessage[] = [];
   if (report.instructions.text) messages.push({ role: 'system', content: report.instructions.text });
   for (const { turnId, answerId } of report.history) {
@@ -118,11 +161,20 @@ export function messagesOf(report: ContextReport, previous: Turn[], question: st
     if (!turn || !answer) continue;
     messages.push({ role: 'user', content: turn.question }, { role: 'assistant', content: answer.text });
   }
-  messages.push({ role: 'user', content: question });
+  // Los archivos van con la pregunta: un mensaje de instrucciones no admite imágenes.
+  const images = imagesOf(report.files, files);
+  messages.push({
+    role: 'user',
+    content: describeFiles(report.files, files) + question,
+    ...(images.length > 0 && { images }),
+  });
   return messages;
 }
 
 /** Lo que ocupa lo enviado, sin contar el sitio para la respuesta. */
-export function sentTokens({ instructions, history, questionTokens }: ContextReport): number {
-  return history.reduce((sum, { tokens }) => sum + tokens, instructions.tokens + questionTokens);
+export function sentTokens({ instructions, history, questionTokens, files }: ContextReport): number {
+  return [...history, ...files].reduce(
+    (sum, { tokens }) => sum + tokens,
+    instructions.tokens + questionTokens,
+  );
 }

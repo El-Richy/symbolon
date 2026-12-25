@@ -2,9 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { useChatStore } from '../chat/store';
 import { messageTokens } from '../core/tokens';
 import { formatCount } from '../core/format';
+import { MAX_INSTRUCTIONS } from '../core/project';
 import { Page } from './Page';
-
-const MAX_LENGTH = 8_000;
 
 export function InstructionsScreen() {
   const saved = useChatStore((state) => state.instructions);
@@ -29,7 +28,7 @@ export function InstructionsScreen() {
           aria-label="Instrucciones generales"
           aria-describedby="instructions-size"
           rows={10}
-          maxLength={MAX_LENGTH}
+          maxLength={MAX_INSTRUCTIONS}
           placeholder="Responde en español y sin rodeos."
           value={text}
           onChange={(event) => {
@@ -38,7 +37,7 @@ export function InstructionsScreen() {
           }}
         />
         <p id="instructions-size" className="text-sm text-muted">
-          {formatCount(text.length)} de {formatCount(MAX_LENGTH)} caracteres, unos{' '}
+          {formatCount(text.length)} de {formatCount(MAX_INSTRUCTIONS)} caracteres, unos{' '}
           {formatCount(messageTokens(text.trim()))} tokens en cada mensaje.
         </p>
         <div className="flex items-center gap-4">

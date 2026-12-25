@@ -194,8 +194,8 @@ test('usa el parámetro de longitud de cada proveedor', async () => {
 test('lista los modelos en orden e ignora lo que no entiende', async () => {
   fetchMock.mockResolvedValue(Response.json({ data: [{ id: 'zeta' }, {}, { id: 'alfa' }] }));
   expect(await listModels(REMOTE, new AbortController().signal)).toEqual([
-    { id: 'alfa', contextSize: null, price: null },
-    { id: 'zeta', contextSize: null, price: null },
+    { id: 'alfa', contextSize: null, price: null, images: null },
+    { id: 'zeta', contextSize: null, price: null, images: null },
   ]);
 });
 
@@ -266,5 +266,36 @@ test('lee el precio de OpenRouter por millón de tokens, y no inventa el que fal
     null,
     null,
     null,
+  ]);
+});
+
+test('sabe qué modelos admiten imágenes, si el proveedor lo dice', async () => {
+  const data = [
+    { id: 'a', architecture: { input_modalities: ['text', 'image'] } },
+    { id: 'b', architecture: { input_modalities: ['text'] } },
+    { id: 'c', architecture: null },
+  ];
+  fetchMock.mockResolvedValue(Response.json({ data }));
+  const found = await listModels(REMOTE, new AbortController().signal);
+  expect(found.map(({ images }) => images)).toEqual([true, false, null]);
+});
+
+test('manda las imágenes por partes, y el texto solo como texto', async () => {
+  respondWithText('data: [DONE]\n\n');
+  const messages = [
+    { role: 'user' as const, content: 'hola' },
+    { role: 'user' as const, content: '¿qué ves?', images: ['data:image/jpeg;base64,AA=='] },
+  ];
+  const stream = streamChat(REMOTE, { ...REQUEST, messages }, new AbortController().signal);
+  while (!(await stream.next()).done);
+  expect(JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body)).messages).toEqual([
+    { role: 'user', content: 'hola' },
+    {
+      role: 'user',
+      content: [
+        { type: 'text', text: '¿qué ves?' },
+        { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AA==' } },
+      ],
+    },
   ]);
 });

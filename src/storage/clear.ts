@@ -4,15 +4,7 @@ import { clearDrafts } from './drafts';
 /** Borra todo lo guardado en este navegador, claves incluidas. */
 export async function clearEverything(): Promise<void> {
   clearDrafts();
-  const tx = (await openSymbolonDb()).transaction(
-    ['conversations', 'turns', 'connections', 'settings'],
-    'readwrite',
-  );
-  await Promise.all([
-    tx.objectStore('conversations').clear(),
-    tx.objectStore('turns').clear(),
-    tx.objectStore('connections').clear(),
-    tx.objectStore('settings').clear(),
-    tx.done,
-  ]);
+  const db = await openSymbolonDb();
+  const tx = db.transaction(db.objectStoreNames, 'readwrite');
+  await Promise.all([...[...db.objectStoreNames].map((name) => tx.objectStore(name).clear()), tx.done]);
 }
