@@ -110,6 +110,8 @@ test('en Amplio un documento largo entra entero, y se puede apagar en una conver
   // La conversación sigue sin archivos, también después de recargar.
   await page.getByRole('button', { name: 'Qué se envía' }).click();
   await page.getByRole('checkbox', { name: 'Archivos' }).uncheck();
+  // Recargar antes de que el navegador termine de guardar lo perdería.
+  await expect.poll(() => page.evaluate(savedWithoutFiles)).toBe(true);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Qué se envía: sin archivos' })).toBeVisible();
   const without = await send(page, '¿Y sin ellos?');
@@ -211,5 +213,19 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.getByRole('link', { name: 'Conversaciones' }).click();
     await expect(page.getByRole('link', { name: 'Taller' })).toBeVisible();
     await check();
+  });
+}
+
+/** Se ejecuta en la página. */
+function savedWithoutFiles(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const opening = indexedDB.open('symbolon');
+    opening.onsuccess = () => {
+      const reading = opening.result.transaction('conversations').objectStore('conversations').getAll();
+      reading.onsuccess = () => {
+        opening.result.close();
+        resolve(reading.result.some(({ files }) => files === false));
+      };
+    };
   });
 }

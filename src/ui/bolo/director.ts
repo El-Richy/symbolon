@@ -44,6 +44,8 @@ export class Director {
   private ducking = false;
   /** Hay una respuesta nueva que ver, aunque ya haya terminado: un fallo puede llegar al instante. */
   private due = false;
+  /** Se acaba de enviar una pregunta. Si falla en el acto, nadie llega a verla en curso. */
+  private asked = false;
   /** Segundos en el sitio actual. */
   private settled = 0;
   private working = 0;
@@ -68,6 +70,7 @@ export class Director {
       this.bolo.onTouch = () => this.wake();
     }
     main.addEventListener('input', () => this.handleInput(), { signal });
+    main.addEventListener('submit', () => (this.asked = true), { signal });
     main.addEventListener('focusin', () => this.wake(), { signal });
     main.addEventListener('pointerdown', (event) => this.handlePointer(event), { signal, passive: true });
     main.addEventListener('pointermove', (event) => this.handlePointer(event), { signal, passive: true });
@@ -89,7 +92,8 @@ export class Director {
       this.working = 0;
       // Dentro de un turno, cambiar de respuesta es pasar a la que aún llega o a la elegida.
       const sameTurn = turnId !== undefined && turnId === this.turnId;
-      this.due = sameTurn || answer?.status === 'streaming';
+      this.due = sameTurn || this.asked || answer?.status === 'streaming';
+      if (answer) this.asked = false;
     }
     this.turnId = turnId;
     this.answer = answer;
