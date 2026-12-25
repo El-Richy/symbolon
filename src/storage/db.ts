@@ -89,5 +89,8 @@ export function describeStorageError(error: unknown): string {
   if (error instanceof DOMException && error.name === 'QuotaExceededError') {
     return 'No queda espacio en este navegador. Exporta tus conversaciones y borra las que no necesites.';
   }
+  if (error instanceof DOMException && error.name === 'VersionError') {
+    return 'Symbolon se actualizó en otra pestaña y esta quedó con la versión anterior. Copia lo que no quieras perder y recarga la página.';
+  }
   return 'Este navegador no deja guardar datos. Puedes seguir, pero lo nuevo se perderá al cerrar la pestaña.';
 }
