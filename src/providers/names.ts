@@ -3,7 +3,7 @@ import { PROVIDERS } from './catalog';
 
 export function providerName(baseUrl: string): string {
   const known = PROVIDERS.find((provider) => provider.baseUrl === baseUrl);
-  return known ? known.label.replace(' (recomendado)', '') : new URL(baseUrl).host;
+  return known ? known.label.replace(/ \(.*\)$/, '') : new URL(baseUrl).host;
 }
 
 /**

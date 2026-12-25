@@ -1,0 +1,13 @@
+[Unit]
+Description=Symbolon: intermediario para NVIDIA (solo 127.0.0.1:8109)
+
+[Service]
+ExecStart=/usr/bin/node %h/proyectos/symbolon/deploy/nvidia.ts
+Environment=PORT=8109
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+MemoryMax=150M
+
+[Install]
+WantedBy=default.target

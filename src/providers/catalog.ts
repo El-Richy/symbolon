@@ -6,6 +6,9 @@ export interface ProviderOption {
   keysUrl?: string;
 }
 
+/** Dónde está el intermediario de `deploy/`, si se compiló con él (`npm run build:casa`). */
+const NVIDIA_PROXY = import.meta.env.VITE_NVIDIA_PROXY as string | undefined;
+
 /** Proveedores que aceptan llamadas desde el navegador (comprobado el 22 dic 2026, sin clave). */
 export const PROVIDERS: ProviderOption[] = [
   {
@@ -50,12 +53,16 @@ export const PROVIDERS: ProviderOption[] = [
     baseUrl: 'https://api.cerebras.ai/v1',
     keysUrl: 'https://cloud.cerebras.ai',
   },
-  // A prueba: el 25 dic 2026, sin clave, NVIDIA no daba permiso para leer sus respuestas.
-  {
-    id: 'nvidia',
-    label: 'NVIDIA NIM',
-    baseUrl: 'https://integrate.api.nvidia.com/v1',
-    keysUrl: 'https://build.nvidia.com/settings/api-keys',
-  },
+  // NVIDIA no deja llamarla desde un navegador: solo aparece en una copia con intermediario.
+  ...(NVIDIA_PROXY
+    ? [
+        {
+          id: 'nvidia',
+          label: 'NVIDIA NIM (por tu servidor)',
+          baseUrl: new URL(NVIDIA_PROXY, document.baseURI).href,
+          keysUrl: 'https://build.nvidia.com/settings/api-keys',
+        },
+      ]
+    : []),
   { id: 'custom', label: 'Otro, o un modelo en este equipo', baseUrl: '' },
 ];
