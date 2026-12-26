@@ -173,11 +173,19 @@ Por ejemplo, para verla solo desde los equipos de tu red de Tailscale, en el pue
 sudo tailscale serve --bg --https=8102 /ruta/a/symbolon
 ```
 
-### GitHub Pages
+### Cloudflare Pages
 
-El flujo de [CI](.github/workflows/ci.yml) publica el sitio al subir a `main`, solo si pasan las pruebas. Antes hay que elegir **GitHub Actions** en _Settings → Pages_.
+Al conectar el repo, basta con estos ajustes. La versión de Node la fija `.node-version`, y no hacen falta variables ni secretos.
 
-Ojo con la dirección: todas las páginas de una misma cuenta comparten `usuario.github.io`, así que cualquiera de ellas podría leer las claves guardadas en Symbolon. Publícalo desde una cuenta u organización aparte, o con un dominio propio. GitHub Pages tampoco aplica el archivo `_headers`; la política que impide ejecutar código ajeno va dentro de la página y sigue valiendo.
+| Ajuste                 | Valor           |
+| ---------------------- | --------------- |
+| Rama de producción     | `main`          |
+| Comando de compilación | `npm run build` |
+| Carpeta de salida      | `dist`          |
+
+El sitio queda en la raíz de su propia dirección, `<proyecto>.pages.dev`, así que ninguna otra página comparte sus claves. Cloudflare aplica las cabeceras de `_headers`. No actives su analítica web: añade un script ajeno, y la app los bloquea.
+
+Cloudflare publica cada cambio de `main` sin esperar a las pruebas, que corren aparte en GitHub con el flujo de [CI](.github/workflows/ci.yml).
 
 ## Estructura
 
