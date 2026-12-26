@@ -173,6 +173,12 @@ Por ejemplo, para verla solo desde los equipos de tu red de Tailscale, en el pue
 sudo tailscale serve --bg --https=8102 /ruta/a/symbolon
 ```
 
+### GitHub Pages
+
+El flujo de [CI](.github/workflows/ci.yml) publica el sitio al subir a `main`, solo si pasan las pruebas. Antes hay que elegir **GitHub Actions** en _Settings → Pages_.
+
+Ojo con la dirección: todas las páginas de una misma cuenta comparten `usuario.github.io`, así que cualquiera de ellas podría leer las claves guardadas en Symbolon. Publícalo desde una cuenta u organización aparte, o con un dominio propio. GitHub Pages tampoco aplica el archivo `_headers`; la política que impide ejecutar código ajeno va dentro de la página y sigue valiendo.
+
 ### NVIDIA (opcional)
 
 NVIDIA no deja que un navegador la llame. Si alojas tu propia copia, `deploy/nvidia.ts` hace de intermediario: recibe la lista de modelos y el chat en la misma dirección que Symbolon y los pasa a NVIDIA. No guarda nada, pero tu clave y tus mensajes pasan por tu servidor.
