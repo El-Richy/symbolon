@@ -68,7 +68,7 @@ Para cada decisión: qué opciones había, cuál elegí, por qué, y qué cambia
 - **El modelo propone y la app comprueba.** _Por qué:_ pendiente.
 - **Anotar viene apagado y se ofrece una sola vez.** _Por qué:_ pendiente.
 - **Lo que Bolo tiene que decir sale en un globo a su lado, no encima del cuadro.** _Por qué:_ así parece que lo dice él.
-- **NVIDIA entra con un intermediario opcional, solo en mi instalación.** _Por qué:_ quiero seguir usando sus modelos y el navegador no puede llamarlos directo.
+- **NVIDIA entra con un intermediario que solo está en mi instalación, fuera del repo.** _Por qué:_ quiero seguir usando sus modelos y el navegador no puede llamarlos directo.
 - **La app busca por su cuenta qué recuerdo dejó de valer, sin fiarse solo del modelo.** _Por qué:_ con un modelo pequeño, los recuerdos viejos se iban acumulando.
 - **Los avisos se van solos a los cinco segundos y el globo se puede cerrar; las preguntas esperan.** _Por qué:_ el aviso tardaba mucho en irse y volvía a aparecer al bajar.
 - **Todas las pantallas se ven como el chat: tarjetas, iconos propios y la misma luz al pie.** _Por qué:_ el chat estaba cuidado y lo demás no iba a juego.

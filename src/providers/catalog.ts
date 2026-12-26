@@ -6,7 +6,7 @@ export interface ProviderOption {
   keysUrl?: string;
 }
 
-/** Dónde está el intermediario de `deploy/`, si se compiló con él (`npm run build:casa`). */
+/** La dirección de un intermediario propio, si se compiló con una (`npm run build:casa`). */
 const NVIDIA_PROXY = import.meta.env.VITE_NVIDIA_PROXY as string | undefined;
 
 /** Proveedores que aceptan llamadas desde el navegador (comprobado el 22 dic 2026, sin clave). */

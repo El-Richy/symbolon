@@ -134,7 +134,7 @@ Todo se guarda en tu navegador: las conversaciones, los proyectos, los archivos,
 - No sincroniza entre equipos. Para pasar de uno a otro, exporta e importa.
 - Los archivos son de un proyecto: no se pueden adjuntar a un mensaje suelto.
 - El tamaño de contexto se rellena solo si el proveedor lo informa. Si no, se supone uno pequeño y lo puedes cambiar.
-- Algunos proveedores, como NVIDIA, no permiten llamadas desde el navegador. A muchos de sus modelos se llega por OpenRouter, o con el [intermediario opcional](#nvidia-opcional) si alojas tu copia.
+- Algunos proveedores, como NVIDIA, no permiten llamadas desde el navegador. A muchos de sus modelos se llega por OpenRouter.
 - Con una clave real está probado en OpenRouter. Los demás usan la misma API, pero falta confirmarlo uno por uno.
 
 ## Decisiones
@@ -179,27 +179,6 @@ El flujo de [CI](.github/workflows/ci.yml) publica el sitio al subir a `main`, s
 
 Ojo con la dirección: todas las páginas de una misma cuenta comparten `usuario.github.io`, así que cualquiera de ellas podría leer las claves guardadas en Symbolon. Publícalo desde una cuenta u organización aparte, o con un dominio propio. GitHub Pages tampoco aplica el archivo `_headers`; la política que impide ejecutar código ajeno va dentro de la página y sigue valiendo.
 
-### NVIDIA (opcional)
-
-NVIDIA no deja que un navegador la llame. Si alojas tu propia copia, `deploy/nvidia.ts` hace de intermediario: recibe la lista de modelos y el chat en la misma dirección que Symbolon y los pasa a NVIDIA. No guarda nada, pero tu clave y tus mensajes pasan por tu servidor.
-
-1. Compila con `npm run build:casa`, que añade NVIDIA a la lista de proveedores.
-2. Deja el intermediario como servicio. El archivo supone que el repo está en `~/proyectos/symbolon`:
-
-```bash
-cp deploy/symbolon-nvidia.service ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now symbolon-nvidia
-```
-
-3. Móntalo en `/nvidia`, junto al sitio. Con Tailscale:
-
-```bash
-sudo tailscale serve --bg --https=8102 --set-path=/nvidia http://127.0.0.1:8109
-```
-
-Usa el puerto 8109, solo en `127.0.0.1`.
-
 ## Estructura
 
 ```
@@ -210,7 +189,6 @@ src/storage/     Lo que se guarda en el navegador
 src/chat/        Estado de las conversaciones
 src/ui/          Componentes y pantallas
 src/ui/bolo/     La mascota: el dibujo, las posturas y quién la dirige
-deploy/          Intermediario opcional para NVIDIA
 e2e/             Recorrido en el navegador y proveedor falso
 docs/            Decisiones del proyecto
 ```
