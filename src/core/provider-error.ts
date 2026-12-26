@@ -27,17 +27,23 @@ export function describeFailure(failure: ProviderFailure): string {
     case 'incomplete':
       return 'La conexión se cortó antes de que terminara la respuesta.';
     case 'http':
-      return describeHttp(failure.status, readBody(failure.body));
+      return describeHttp(failure.status, readBody(failure.body), DAILY.test(failure.body));
   }
 }
 
-function describeHttp(status: number, { detail, upstream }: ErrorBody): string {
+/** Cómo nombran los proveedores un límite que no se repone hasta el día siguiente. */
+const DAILY = /per[-_ ]?day|daily|\b(RPD|TPD)\b/i;
+
+function describeHttp(status: number, { detail, upstream }: ErrorBody, daily: boolean): string {
   const reason = detail ? ` Detalle: ${detail}` : '';
   if ([400, 413].includes(status) && /context.{0,3}(length|size|window)/i.test(detail)) {
     return `La conversación no cabe en este modelo. Pon un tamaño de contexto menor en la conexión.${reason}`;
   }
   if ([400, 404, 415, 422].includes(status) && /\bimages?\b|vision|image_url/i.test(detail)) {
     return `Este modelo no admite imágenes. Elige otro, o quítalas del proyecto.${reason}`;
+  }
+  if (status === 429 && daily) {
+    return `Llegaste al límite del día. Prueba con otro modelo o proveedor, o vuelve mañana.${reason}`;
   }
   if (status === 429) return `El proveedor limitó las peticiones. Espera un momento y reintenta.${reason}`;
   if (upstream) {

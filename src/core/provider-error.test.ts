@@ -54,3 +54,25 @@ test('si el modelo no admite imágenes, lo dice claro', () => {
   const message = 'No endpoints found that support image input';
   expect(http(404, { error: { message } })).toContain('Este modelo no admite imágenes');
 });
+
+test('un límite del día no promete que baste con esperar un momento', () => {
+  const daily = [
+    http(429, { error: { message: 'Rate limit exceeded: free-models-per-day.' } }),
+    http(429, { error: { message: 'Rate limit reached on requests per day (RPD): Limit 1000' } }),
+    // Gemini solo lo dice en el nombre de la cuota, fuera del mensaje.
+    http(429, [
+      {
+        error: {
+          message: 'You exceeded your current quota.',
+          details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }],
+        },
+      },
+    ]),
+    http(429, upstream(429, 'Daily quota exhausted')),
+  ];
+  for (const text of daily) {
+    expect(text).toContain('límite del día');
+    expect(text).not.toContain('Espera un momento');
+  }
+  expect(http(429, { error: { message: 'Limit 30 requests per minute' } })).toContain('Espera un momento');
+});
