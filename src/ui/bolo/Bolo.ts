@@ -72,6 +72,8 @@ export class Bolo {
   private surprise = 0;
   private leap: Jump | null = null;
   private restless = true;
+  /** La postura del último paso. En un salto no es la que toca, sino encogido o en el aire. */
+  private shown: Pose = 'sit';
 
   constructor(host: HTMLElement, still: () => boolean, signal: AbortSignal) {
     this.host = host;
@@ -123,6 +125,7 @@ export class Bolo {
     };
   }
 
+  /** Avanza el movimiento, sin dibujarlo: puede dar varios pasos por fotograma. */
   step(seconds: number) {
     const still = this.still();
     this.time += seconds;
@@ -144,7 +147,7 @@ export class Bolo {
 
     this.react(goal, pose, seconds, still);
     this.settle(goal, seconds, still);
-    this.draw(pose);
+    this.shown = pose;
   }
 
   private touch() {
@@ -225,7 +228,7 @@ export class Bolo {
     }
   }
 
-  private draw(pose: Pose) {
+  draw() {
     const body = {} as Body;
     for (const key of KEYS) body[key] = this.springs[key].value;
     const set = (part: string, name: string, value: string, index = 0) =>
@@ -256,7 +259,7 @@ export class Bolo {
     set('armB', 'd', arm('4.5 9', 1, body.armB));
 
     const lid = min(1, max(0, body.lid));
-    const glad = pose === 'cheer' || this.joy > 0;
+    const glad = this.shown === 'cheer' || this.joy > 0;
     const shut = glad || lid > 0.7;
     EYES.forEach((x, index) => {
       set('eye', 'visibility', shut ? 'hidden' : 'visible', index);
@@ -274,7 +277,7 @@ export class Bolo {
     const laptop = min(1.1, max(0, body.laptop));
     set('laptop', 'visibility', laptop < 0.05 ? 'hidden' : 'visible');
     set('laptop', 'transform', `translate(-6 26) scale(${n(laptop)}) translate(6 -26)`);
-    this.host.toggleAttribute('data-asleep', pose === 'sleep');
+    this.host.toggleAttribute('data-asleep', this.shown === 'sleep');
   }
 }
 

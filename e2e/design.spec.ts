@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ask, connect, replyEnd, settled } from './helpers.ts';
+import { ask, connect, replyEnd, settled, slowFrames } from './helpers.ts';
 
 /** En qué capa está Bolo: sobre el cuadro de texto o dentro de la conversación. */
 const boloIsUp = (page: Page) => page.locator('.chat-scroll .bolo-host');
@@ -30,6 +30,17 @@ test('Bolo vuelve si se cancela, y se queda junto a un fallo', async ({ page }) 
   await expect(boloIsUp(page)).toHaveCount(1);
   await page.getByLabel('Mensaje').fill('Otra cosa');
   await expect(boloIsDown(page)).toHaveCount(1);
+});
+
+test('en un equipo que dibuja despacio, Bolo llega a la vez', async ({ page }) => {
+  await slowFrames(page, 250);
+  await connect(page, { model: 'demo-lento' });
+  await ask(page, 'Hola');
+  await expect(boloIsUp(page)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(boloIsDown(page)).toHaveCount(1);
+  // Ya está de pie en el cuadro, no de camino.
+  await expect(page.locator('.chat:not([data-bolo-away])')).toHaveCount(1);
 });
 
 test('Bolo se agacha si tapa texto por leer', async ({ page }) => {

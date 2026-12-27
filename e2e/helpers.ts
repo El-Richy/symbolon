@@ -27,3 +27,26 @@ export const settled = (page: Page) =>
         .map((animation) => animation.finished.catch(() => {})),
     ),
   );
+
+/** Un equipo que dibuja despacio: un fotograma cada tantos milisegundos. Antes de abrir la página. */
+export const slowFrames = (page: Page, every: number) =>
+  page.addInitScript((every) => {
+    const nextFrame = window.requestAnimationFrame.bind(window);
+    const waiting = new Map<number, FrameRequestCallback>();
+    let ids = 0;
+    let last = 0;
+    const frame = (now: number) => {
+      nextFrame(frame);
+      if (now - last < every) return;
+      last = now;
+      const callbacks = [...waiting.values()];
+      waiting.clear();
+      for (const callback of callbacks) callback(now);
+    };
+    nextFrame(frame);
+    window.requestAnimationFrame = (callback) => {
+      waiting.set(++ids, callback);
+      return ids;
+    };
+    window.cancelAnimationFrame = (id) => void waiting.delete(id);
+  }, every);

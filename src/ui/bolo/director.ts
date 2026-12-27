@@ -13,6 +13,10 @@ const BIG_PASTE = 60;
 const DUCK = 25;
 /** Lo que mueve la boca al contar algo. */
 const TALK = 2.2;
+/** El paso más largo que aguantan los muelles de Bolo. */
+const MAX_STEP = 0.033;
+/** Un hueco mayor no es un equipo lento, sino volver de otra pestaña: lo demás no cuenta. */
+const MAX_GAP = 1;
 
 interface Stage {
   /** La pantalla del chat. Todas las posiciones se miden desde su esquina. */
@@ -161,28 +165,39 @@ export class Director {
   }
 
   private readonly tick = (now: number) => {
-    // Al volver de otra pestaña pasó mucho tiempo: se sigue como si nada.
-    const seconds = Math.min(0.033, Math.max(0.001, (now - this.last) / 1000));
+    const seconds = Math.min(MAX_GAP, Math.max(0.001, (now - this.last) / 1000));
     this.last = now;
-    this.quiet += seconds;
-    this.settled += seconds;
-    this.working += seconds;
-    this.pointerFor -= seconds;
-    this.caretFor -= seconds;
-
-    if (this.bolo && !this.bolo.jumping) this.decide(this.bolo);
+    // Un equipo que dibuja despacio da varios pasos por fotograma: Bolo salta más a trompicones,
+    // pero tarda lo mismo en llegar.
+    const steps = Math.ceil(seconds / MAX_STEP);
+    for (let step = 0; step < steps; step++) this.advance(seconds / steps);
     if (this.bolo) {
-      this.bolo.gaze = this.gazeFor(this.bolo);
-      this.bolo.step(seconds);
-      // El globo solo sale con Bolo de pie en el cuadro de texto.
-      const home = this.place === 'dock' && !this.ducking && !this.bolo.jumping;
-      this.stage.main.toggleAttribute('data-bolo-away', !home);
-      if (home) this.talking -= seconds;
+      this.bolo.draw();
+      this.stage.main.toggleAttribute('data-bolo-away', !this.home);
     }
     const lit = this.moveLight(seconds);
     const still = lit && (this.bolo ? this.bolo.calm : !this.streaming);
     this.frame = still ? 0 : requestAnimationFrame(this.tick);
   };
+
+  private advance(seconds: number) {
+    this.quiet += seconds;
+    this.settled += seconds;
+    this.working += seconds;
+    this.pointerFor -= seconds;
+    this.caretFor -= seconds;
+    const { bolo } = this;
+    if (!bolo) return;
+    if (!bolo.jumping) this.decide(bolo);
+    bolo.gaze = this.gazeFor(bolo);
+    bolo.step(seconds);
+    if (this.home) this.talking -= seconds;
+  }
+
+  /** De pie en el cuadro de texto. El globo solo sale con él ahí. */
+  private get home() {
+    return this.place === 'dock' && !this.ducking && !this.bolo?.jumping;
+  }
 
   private get streaming() {
     return this.answer?.status === 'streaming';
