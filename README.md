@@ -139,7 +139,7 @@ Todo se guarda en tu navegador: las conversaciones, los proyectos, los archivos,
 
 ## Decisiones
 
-Qué se decidió en cada etapa y por qué: [docs/decisiones.md](docs/decisiones.md).
+Qué se decidió en cada etapa: [docs/decisiones.md](docs/decisiones.md).
 
 ## Desarrollo
 

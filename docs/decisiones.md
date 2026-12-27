@@ -1,8 +1,6 @@
 # Decisiones
 
-Qué se decidió en cada etapa y por qué.
-
-Para cada decisión: qué opciones había, cuál elegí, por qué, y qué cambiaría hoy.
+Qué se decidió en cada etapa. Algunas decisiones llevan también el porqué.
 
 ## Etapa 0. Base
 
