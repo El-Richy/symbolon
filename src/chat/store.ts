@@ -31,6 +31,7 @@ import {
 import type { ReadFile } from '../files/read';
 import { isBusy, requestsOf, updateRequest, type Answer, type Turn } from '../core/turn';
 import { streamChat, type Connection } from '../providers/client';
+import { watchLeaving } from './leaving';
 import { importEverything, type Imported } from '../storage/backup';
 import { clearEverything } from '../storage/clear';
 import { deleteConnection, listConnections, saveConnection } from '../storage/connections';
@@ -254,6 +255,7 @@ export const useChatStore = create<ChatState>((set, get) => {
   ) {
     const controller = new AbortController();
     running.set(answerId, controller);
+    const page = watchLeaving();
     let savedAt = Date.now();
     const request = { model: active.model, messages, answerTokens: report.answerTokens };
     const takingNotes = report.errand.text !== '';
@@ -287,12 +289,13 @@ export const useChatStore = create<ChatState>((set, get) => {
       }
     } catch (error) {
       updateAnswer(conversationId, answerId, () =>
-        controller.signal.aborted
+        controller.signal.aborted || page.leaving()
           ? { status: 'cancelled' }
           : { status: 'failed', error: error instanceof Error ? error.message : String(error) },
       );
     } finally {
       running.delete(answerId);
+      page.stop();
     }
     saveTurn(conversationId, position);
     takeNotes(conversationId, position);

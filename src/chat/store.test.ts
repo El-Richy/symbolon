@@ -18,7 +18,7 @@ const sentMessages = () => JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body)
 const event = (text: string) => `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`;
 const reply = (text: string) => new Response(`${event(text)}data: [DONE]\n\n`);
 
-/** Una respuesta que se escribe a mano desde la prueba y se queda abierta. */
+/** Una respuesta que se escribe a mano desde la prueba y se queda abierta. Con un error, se corta. */
 function openReply() {
   let controller: ReadableStreamDefaultController<Uint8Array>;
   const body = new ReadableStream<Uint8Array>({ start: (created) => void (controller = created) });
@@ -32,7 +32,8 @@ function openReply() {
     });
     return new Response(body);
   });
-  return (data: string) => controller.enqueue(new TextEncoder().encode(data));
+  return (data: string | Error) =>
+    data instanceof Error ? controller.error(data) : controller.enqueue(new TextEncoder().encode(data));
 }
 
 const MODEL = {
@@ -145,6 +146,33 @@ test('borrar una conversación mientras responde corta la petición y no deja na
   await vi.waitFor(async () => expect((await exportEverything()).conversations).toEqual([]));
   expect(await loadTurns(id)).toEqual([]);
   expect(chat().turns).toEqual({});
+});
+
+test.each(['beforeunload', 'pagehide'])(
+  'si el navegador corta la respuesta al irse (%s), no es un fallo del proveedor',
+  async (leaving) => {
+    const send = openReply();
+    const id = ask('¿Capital?');
+    send(event('Había una'));
+    await vi.waitFor(() => expect(lastAnswer(id).text).toBe('Había una'));
+    window.dispatchEvent(new Event(leaving));
+    send(new TypeError('Error in input stream')); // Lo mismo que da Firefox si se cae la red.
+    await settled(id);
+    expect(lastAnswer(id)).toMatchObject({ status: 'cancelled', text: 'Había una', error: null });
+  },
+);
+
+test('si al final no se fue, un corte vuelve a ser un fallo', async () => {
+  const send = openReply();
+  const id = ask('¿Capital?');
+  send(event('Había una'));
+  await vi.waitFor(() => expect(lastAnswer(id).text).toBe('Había una'));
+  window.dispatchEvent(new Event('beforeunload')); // Un enlace que abre otro programa, por ejemplo.
+  const now = performance.now();
+  vi.spyOn(performance, 'now').mockReturnValue(now + 5_000);
+  send(new TypeError('Error in input stream'));
+  await settled(id);
+  expect(lastAnswer(id)).toMatchObject({ status: 'failed', text: 'Había una' });
 });
 
 test('cancelar conserva lo que ya llegó y deja seguir', async () => {
