@@ -175,6 +175,8 @@ sudo tailscale serve --bg --https=8102 /ruta/a/symbolon
 
 ### Cloudflare Pages
 
+La página pública, [symbolon-chat.pages.dev](https://symbolon-chat.pages.dev), se publica a mano cuando pasan las pruebas.
+
 Al conectar el repo, basta con estos ajustes. La versión de Node la fija `.node-version`, y no hacen falta variables ni secretos.
 
 | Ajuste                 | Valor           |
@@ -185,7 +187,7 @@ Al conectar el repo, basta con estos ajustes. La versión de Node la fija `.node
 
 El sitio queda en la raíz de su propia dirección, `<proyecto>.pages.dev`, así que ninguna otra página comparte sus claves. Cloudflare aplica las cabeceras de `_headers`. No actives su analítica web: añade un script ajeno, y la app los bloquea.
 
-Cloudflare publica cada cambio de `main` sin esperar a las pruebas, que corren aparte en GitHub con el flujo de [CI](.github/workflows/ci.yml).
+Si conectas el repo, Cloudflare publica cada cambio de `main` sin esperar a las pruebas, que corren aparte en GitHub con el flujo de [CI](.github/workflows/ci.yml).
 
 ## Estructura
 
