@@ -544,7 +544,7 @@ test('hay un tope de texto por proyecto', () => {
 });
 
 test('un recuerdo va en otras conversaciones, también después de volver a abrir', async () => {
-  expect(chat().remember({ text: ' Uso  Linux Mint ', projectId: null })).toBeNull();
+  expect(await chat().remember({ text: ' Uso  Linux Mint ', projectId: null })).toBe(true);
   expect(chat().remember({ text: 'uso linux mint', projectId: null })).toContain('Ya estaba');
   await vi.waitFor(async () => {
     await reopen();

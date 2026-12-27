@@ -47,14 +47,17 @@ export function MemoryScreen() {
     .map((group) => ({ ...group, memories: found.filter((memory) => memory.projectId === group.id) }))
     .filter((group) => group.memories.length > 0);
 
-  const report = (problem: string | null, done: string) => {
-    setResult(problem ? { ok: false, text: problem } : { ok: true, text: done });
-    return !problem;
+  const keep = async (memory: Parameters<typeof remember>[0], onAccepted?: () => void) => {
+    const kept = remember(memory);
+    if (typeof kept === 'string') return setResult({ ok: false, text: kept });
+    onAccepted?.();
+    // Solo se dice cuando ya está en el navegador: recargar justo después no puede perderlo.
+    setResult((await kept) ? { ok: true, text: 'Guardado.' } : null);
   };
 
   const handleAdd = (event: FormEvent) => {
     event.preventDefault();
-    if (report(remember({ text, projectId: projectId || null }), 'Guardado.')) setText('');
+    void keep({ text, projectId: projectId || null }, () => setText(''));
   };
 
   return (
@@ -229,7 +232,7 @@ export function MemoryScreen() {
           confirmLabel="Guardar"
           onConfirm={() => {
             const change = { text: edited.text, projectId: edited.projectId || null };
-            report(remember({ ...change, id: action.memory.id }), 'Guardado.');
+            void keep({ ...change, id: action.memory.id });
           }}
           onClose={() => setAction(null)}
         >

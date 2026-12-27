@@ -191,7 +191,7 @@ function HowMuch({ project, files }: { project: Project; files: ProjectFile[] })
             aria-label={label}
             aria-describedby={`${id}-${value}`}
             checked={project.reading === value}
-            onChange={() => editProject(project.id, { reading: value })}
+            onChange={() => void editProject(project.id, { reading: value })}
           />
           <span>
             <span className="block">{label}</span>
@@ -252,14 +252,17 @@ function Details({ project }: { project: Project }) {
   const [instructions, setInstructions] = useState(project.instructions);
   const [done, setDone] = useState(false);
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    editProject(project.id, { name, instructions });
-    setDone(true);
+    setDone(await editProject(project.id, { name, instructions }));
   };
 
   return (
-    <form className="card space-y-4" onSubmit={handleSubmit} onChange={() => setDone(false)}>
+    <form
+      className="card space-y-4"
+      onSubmit={(event) => void handleSubmit(event)}
+      onChange={() => setDone(false)}
+    >
       <label className="block space-y-1">
         <span className="font-semibold">Nombre</span>
         <input

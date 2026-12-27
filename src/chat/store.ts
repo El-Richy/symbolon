@@ -127,17 +127,21 @@ interface ChatState {
   open: (conversationId: string) => Promise<void>;
   /** Devuelve su id. */
   createProject: (name: string) => string;
+  /** Vale desde ya. Devuelve si además quedó guardado. */
   editProject: (
     projectId: string,
     change: Partial<Pick<Project, 'name' | 'instructions' | 'reading'>>,
-  ) => void;
+  ) => Promise<boolean>;
   /** Lee los archivos de un proyecto. Hasta entonces no se puede preguntar en él. */
   openProject: (projectId: string) => Promise<void>;
   /** Devuelve por qué no se pudo, o `null` si se añadió. */
   addFile: (projectId: string, file: ReadFile) => string | null;
   removeFile: (projectId: string, fileId: string) => void;
-  /** Devuelve por qué no se pudo, o `null` si se guardó. Con `id`, cambia uno que ya estaba. */
-  remember: (memory: Pick<Memory, 'text' | 'projectId'> & { id?: string }) => string | null;
+  /**
+   * Devuelve por qué no se pudo. Si se pudo, vale desde ya, y la promesa dice si además quedó
+   * guardado. Con `id`, cambia uno que ya estaba.
+   */
+  remember: (memory: Pick<Memory, 'text' | 'projectId'> & { id?: string }) => string | Promise<boolean>;
   forget: (memoryIds: string[]) => void;
   setMemoryOn: (on: boolean) => void;
   setNotes: (change: Partial<NoteSettings>) => void;
@@ -193,12 +197,21 @@ const declined = new Set<string>();
 const PARTIAL_SAVE_MS = 3_000;
 
 export const useChatStore = create<ChatState>((set, get) => {
-  /** Guarda sin detener el chat: si falla, la conversación sigue en memoria y se avisa. */
-  function save(work: Promise<unknown>) {
-    work.catch((error: unknown) => {
+  /** Devuelve si quedó guardado. Si falla, lo nuevo sigue en memoria y se avisa. */
+  async function saved(work: Promise<unknown>): Promise<boolean> {
+    try {
+      await work;
+      return true;
+    } catch (error) {
       console.error(error);
       set({ notice: describeStorageError(error) });
-    });
+      return false;
+    }
+  }
+
+  /** Guarda sin detener el chat. */
+  function save(work: Promise<unknown>) {
+    void saved(work);
   }
 
   function saveTurn(conversationId: string, position: number) {
@@ -353,20 +366,20 @@ export const useChatStore = create<ChatState>((set, get) => {
     };
     if (old && !ask) {
       const memory = replacing(old, fresh);
-      storeMemory(memory);
+      void storeMemory(memory);
       return { conversationId, type: 'saved', memory, before: old };
     }
     if (get().memories.length >= MAX_MEMORIES) return { conversationId, type: 'full' };
-    storeMemory(fresh);
+    void storeMemory(fresh);
     askToKeepData();
     return ask
       ? { conversationId, type: 'ask', memory: fresh }
       : { conversationId, type: 'saved', memory: fresh, before: null };
   }
 
-  function storeMemory(memory: Memory) {
+  function storeMemory(memory: Memory): Promise<boolean> {
     set(({ memories }) => ({ memories: [...memories.filter(({ id }) => id !== memory.id), memory] }));
-    save(saveMemory(memory));
+    return saved(saveMemory(memory));
   }
 
   function dropNews(memoryIds: string[]) {
@@ -504,17 +517,10 @@ export const useChatStore = create<ChatState>((set, get) => {
       if (left.length < models.length) get().setComparison({ on: on && left.length > 0, models: left });
     },
 
-    setInstructions: async (text) => {
+    setInstructions: (text) => {
       const instructions = text.trim();
       set({ instructions });
-      try {
-        await saveInstructions(instructions);
-        return true;
-      } catch (error) {
-        console.error(error);
-        set({ notice: describeStorageError(error) });
-        return false;
-      }
+      return saved(saveInstructions(instructions));
     },
 
     setComparison: (comparison) => {
@@ -568,13 +574,13 @@ export const useChatStore = create<ChatState>((set, get) => {
       return project.id;
     },
 
-    editProject: (projectId, { name, instructions, reading }) => {
+    editProject: async (projectId, { name, instructions, reading }) => {
       const changed = touchProject(projectId, {
         ...(name?.trim() && { name: name.trim().slice(0, MAX_PROJECT_NAME) }),
         ...(instructions !== undefined && { instructions: instructions.trim() }),
         ...(reading && { reading }),
       });
-      if (changed) save(saveProject(changed));
+      return changed !== undefined && saved(saveProject(changed));
     },
 
     openProject: async (projectId) => {
@@ -635,13 +641,13 @@ export const useChatStore = create<ChatState>((set, get) => {
         createdAt: old?.createdAt ?? now,
         updatedAt: now,
       };
-      storeMemory(memory);
+      const stored = storeMemory(memory);
       // Escribirlo a mano vale como decir que sí a la misma propuesta.
       const proposed = memories.filter((one) => one.pending && plain(one.text) === plain(text));
       get().forget([...proposed.map((one) => one.id)]);
       dropNews([memory.id]);
       askToKeepData();
-      return null;
+      return stored;
     },
 
     forget: (memoryIds) => {
@@ -674,9 +680,9 @@ export const useChatStore = create<ChatState>((set, get) => {
       const old = memories.find(({ id }) => id === proposed.replaces);
       if (old) {
         forget([memoryId]);
-        storeMemory(replacing(old, proposed));
+        void storeMemory(replacing(old, proposed));
       } else {
-        storeMemory({ ...proposed, pending: false, replaces: null, updatedAt: Date.now() });
+        void storeMemory({ ...proposed, pending: false, replaces: null, updatedAt: Date.now() });
         dropNews([memoryId]);
       }
     },
@@ -684,7 +690,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     undoNote: ({ memory, before }) => {
       declined.add(plain(memory.text));
       get().forget([memory.id]);
-      if (before) storeMemory(before);
+      if (before) void storeMemory(before);
     },
 
     closeNews: (closed) => set(({ news }) => ({ news: news.filter((one) => one !== closed) })),
