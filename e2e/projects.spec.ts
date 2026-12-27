@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { docx, pdf } from './files.ts';
-import { ask, connect, replyEnd, settled } from './helpers.ts';
+import { ask, connect, reloadOnceSaved, replyEnd, settled } from './helpers.ts';
 
 const text = (name: string, content: string | Buffer) => ({
   name,
@@ -58,7 +58,7 @@ test('lee PDF, Word, texto e imágenes, y va con cada pregunta lo que hace falta
   await expect(page.getByRole('button', { name: 'Quitar manual.md' })).toBeVisible();
   await page.getByRole('link', { name: 'Volver al chat' }).click();
   await expect(replyEnd(page)).toBeVisible();
-  await page.reload();
+  await reloadOnceSaved(page);
   const second = await send(page, '¿Cuánto dura la garantía?');
   expect(second).toContain('dos años');
   expect(second.length - first.length).toBeLessThan(10_000);
@@ -94,7 +94,7 @@ test('en Amplio un documento largo entra entero, y se puede apagar en una conver
   ).toBeVisible();
   await page.getByRole('radio', { name: 'Amplio' }).check();
   await expect(page.getByText(/Con demo-grande van enteros en cada pregunta/)).toBeVisible();
-  await page.reload();
+  await reloadOnceSaved(page);
   await expect(page.getByRole('radio', { name: 'Amplio' })).toBeChecked();
 
   await page.getByRole('link', { name: 'Conversar en este proyecto' }).click();
@@ -110,9 +110,7 @@ test('en Amplio un documento largo entra entero, y se puede apagar en una conver
   // La conversación sigue sin archivos, también después de recargar.
   await page.getByRole('button', { name: 'Qué se envía' }).click();
   await page.getByRole('checkbox', { name: 'Archivos' }).uncheck();
-  // Recargar antes de que el navegador termine de guardar lo perdería.
-  await expect.poll(() => page.evaluate(savedWithoutFiles)).toBe(true);
-  await page.reload();
+  await reloadOnceSaved(page);
   await expect(page.getByRole('button', { name: 'Qué se envía: sin archivos' })).toBeVisible();
   const without = await send(page, '¿Y sin ellos?');
   expect(without).not.toContain('dos años');
@@ -179,6 +177,8 @@ test('mueve una conversación, exporta el proyecto y lo recupera', async ({ page
   await expect(page.getByText('Conversaciones importadas: 1. Proyectos: 1.')).toBeVisible();
   await connect(page);
   await page.getByRole('link', { name: /Suelta/ }).click();
+  // Hasta que no se abre, el cuadro de texto a la vista es el de una conversación nueva.
+  await expect(page.getByRole('button', { name: 'Qué se envía' })).toBeVisible();
   expect(await send(page, 'Hola')).toContain('Kiwi');
 
   await page.getByRole('link', { name: 'Proyecto Taller' }).click();
@@ -214,19 +214,5 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.getByRole('link', { name: 'Conversaciones' }).click();
     await expect(page.getByRole('link', { name: 'Taller' })).toBeVisible();
     await check();
-  });
-}
-
-/** Se ejecuta en la página. */
-function savedWithoutFiles(): Promise<boolean> {
-  return new Promise((resolve) => {
-    const opening = indexedDB.open('symbolon');
-    opening.onsuccess = () => {
-      const reading = opening.result.transaction('conversations').objectStore('conversations').getAll();
-      reading.onsuccess = () => {
-        opening.result.close();
-        resolve(reading.result.some(({ files }) => files === false));
-      };
-    };
   });
 }

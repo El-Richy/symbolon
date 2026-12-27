@@ -1,11 +1,18 @@
 import { expect, test } from '@playwright/test';
-import { ask, connect, replyEnd } from './helpers.ts';
+import { ask, connect, reloadOnceSaved, replyEnd } from './helpers.ts';
 
-test('conecta, carga modelos y chatea sin errores ni conexiones ajenas', async ({ page }) => {
+/**
+ * WebKit todavía no conoce esta parte del `<meta name="viewport">`, que en Android encoge la página
+ * al salir el teclado. Se la salta y aplica las demás, pero lo anota como error en la consola.
+ */
+const WEBKIT_SKIPS = 'Viewport argument key "interactive-widget" not recognized and ignored.';
+
+test('conecta, carga modelos y chatea sin errores ni conexiones ajenas', async ({ page, browserName }) => {
   const problems: string[] = [];
   const hosts = new Set<string>();
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => {
+    if (browserName === 'webkit' && message.text() === WEBKIT_SKIPS) return;
     if (message.type() === 'error') problems.push(message.text());
   });
   page.on('request', (request) => hosts.add(new URL(request.url()).host));
@@ -84,7 +91,7 @@ test('enseña el razonamiento aparte, mientras llega y después de recargar', as
   await expect(replyEnd(page)).toBeVisible();
   await expect(page.getByText('Razonando…')).toBeHidden();
 
-  await page.reload();
+  await reloadOnceSaved(page);
   await expect(replyEnd(page)).toBeVisible();
   await expect(panel).toBeHidden();
   await page.getByRole('button', { name: 'Razonamiento' }).click();

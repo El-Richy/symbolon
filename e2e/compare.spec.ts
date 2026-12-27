@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ask, connect } from './helpers.ts';
+import { ask, connect, reloadOnceSaved } from './helpers.ts';
 
 /** Conecta el primer modelo y añade los demás a la comparación. */
 async function compare(page: Page, model: string, ...others: string[]) {
@@ -68,7 +68,7 @@ test('la conversación sigue solo con la elegida', async ({ page }) => {
 
   // El turno anterior se recoge, y las otras respuestas siguen a mano. También al recargar.
   await expect(done(page, 'demo')).toHaveCount(1);
-  await page.reload();
+  await reloadOnceSaved(page);
   await expect(done(page, 'demo-corto')).toHaveCount(1);
   await page.getByRole('button', { name: 'Ver las 2 respuestas' }).click();
   await expect(done(page, 'demo')).toHaveCount(2);
@@ -122,7 +122,7 @@ test('archivos, resumen y otras respuestas van en su sitio, y «Qué vio» lo en
   // Recogido el turno, el interruptor sigue a la vista: cuesta en cada mensaje.
   await expect(page.getByRole('button', { name: 'Ver las 2 respuestas' })).toBeVisible();
   await expect(page.getByLabel('Incluir la otra respuesta')).toBeChecked();
-  await page.reload();
+  await reloadOnceSaved(page);
   await page.getByRole('button', { name: 'Qué vio el modelo' }).last().click();
   const panel = page.getByRole('region', { name: 'Qué vio el modelo' });
   await expect(panel.locator('details > summary')).toHaveText([

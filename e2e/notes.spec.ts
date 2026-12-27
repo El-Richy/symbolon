@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ask, connect, replyEnd, settled } from './helpers.ts';
+import { ask, connect, reloadOnceSaved, replyEnd, settled } from './helpers.ts';
 
 async function takeNotes(page: Page) {
   await page.goto('/#/memoria');
@@ -64,7 +64,7 @@ test('pregunta por una preferencia, y sin contestar queda por confirmar', async 
   await expect(page.getByText('¿Me guardo')).toHaveCount(0);
   await expect(replyEnd(page)).toHaveCount(2);
   await page.getByRole('link', { name: 'Memoria', exact: true }).click();
-  await page.reload();
+  await reloadOnceSaved(page);
   await expect(page.getByRole('heading', { name: 'Por confirmar' })).toBeVisible();
   await page.getByRole('button', { name: 'Guardar Prefiero respuestas cortas' }).click();
   await expect(page.getByRole('heading', { name: 'Por confirmar' })).toHaveCount(0);

@@ -28,6 +28,31 @@ export const settled = (page: Page) =>
     ),
   );
 
+/**
+ * Recarga cuando ya se guardó todo lo anterior. La app no espera al navegador para seguir, y una
+ * prueba puede recargar antes de que termine de escribir. Donde la app promete que ya guardó, o
+ * donde se prueba a cortar, va un `page.reload()` a secas.
+ */
+export async function reloadOnceSaved(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open('symbolon');
+        opening.onerror = () => reject(new Error('No se pudo abrir la base de datos'));
+        opening.onsuccess = () => {
+          const db = opening.result;
+          // Una transacción que lo abarca todo espera su turno detrás de las que ya había.
+          const last = db.transaction([...db.objectStoreNames], 'readwrite');
+          last.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+        };
+      }),
+  );
+  await page.reload();
+}
+
 /** Un equipo que dibuja despacio: un fotograma cada tantos milisegundos. Antes de abrir la página. */
 export const slowFrames = (page: Page, every: number) =>
   page.addInitScript((every) => {

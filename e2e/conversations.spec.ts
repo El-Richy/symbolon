@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { ask, connect, replyEnd } from './helpers.ts';
+import { ask, connect, reloadOnceSaved, replyEnd } from './helpers.ts';
 
 test('recargar conserva la conexión, la conversación y el borrador', async ({ page }) => {
   await connect(page);
@@ -8,7 +8,7 @@ test('recargar conserva la conexión, la conversación y el borrador', async ({ 
   await expect(replyEnd(page)).toBeVisible();
   await page.getByLabel('Mensaje').fill('a medio escribir');
 
-  await page.reload();
+  await reloadOnceSaved(page);
   await expect(replyEnd(page)).toBeVisible();
   await expect(page.getByRole('heading', { name: '¿Qué eres?' })).toBeVisible();
   await expect(page.getByLabel('Mensaje')).toHaveValue('a medio escribir');
@@ -60,7 +60,7 @@ test('renombra, busca y borra, también mientras responde', async ({ page }) => 
   await remove.click();
   await page.getByRole('dialog').getByRole('button', { name: 'Borrar' }).click();
   await expect(page.getByText('Tu pregunta es la mitad')).toBeVisible();
-  await page.reload();
+  await reloadOnceSaved(page);
   await expect(page.getByRole('link', { name: 'Índices' })).toHaveCount(0);
 });
 

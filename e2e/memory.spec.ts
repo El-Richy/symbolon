@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ask, connect, replyEnd, settled } from './helpers.ts';
+import { ask, connect, reloadOnceSaved, replyEnd, settled } from './helpers.ts';
 
 async function remember(page: Page, text: string) {
   await page.getByRole('link', { name: 'Memoria' }).click();
@@ -41,7 +41,7 @@ test('lo que recuerda va en otra conversación, y «Qué vio» lo enseña', asyn
   const off = page.getByRole('button', { name: 'Qué se envía: sin memoria' });
   await expect(off).toBeFocused();
   expect(await send(page, 'Sin memoria')).not.toContain('Linux');
-  await page.reload();
+  await reloadOnceSaved(page);
   await expect(off).toBeVisible();
   await page.getByRole('link', { name: 'Nueva conversación' }).first().click();
   await expect(button).toBeVisible();

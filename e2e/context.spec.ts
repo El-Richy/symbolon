@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ask, connect, replyEnd } from './helpers.ts';
+import { ask, connect, reloadOnceSaved, replyEnd } from './helpers.ts';
 
 /** Conecta el modelo pequeño dejando que el proveedor diga su tamaño. */
 async function connectSmall(page: Page) {
@@ -33,7 +33,7 @@ test('avisa de lo que no cabe y enseña justo lo que se envió', async ({ page }
   await expect(page.getByText('Un turno anterior no cabía y el modelo no lo vio.').last()).toBeVisible();
 
   // También después de recargar: el informe se guarda con la respuesta.
-  await page.reload();
+  await reloadOnceSaved(page);
   await page.getByRole('button', { name: 'Qué vio el modelo' }).last().click();
   await expect(page.getByText('el proveedor contó 321')).toBeVisible();
   await expect(
